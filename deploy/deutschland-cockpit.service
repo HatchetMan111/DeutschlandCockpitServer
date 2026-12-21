@@ -1,0 +1,33 @@
+[Unit]
+Description=Deutschland Cockpit – Live-Lagebild & Datenkatalog
+Documentation=https://github.com/HatchetMan111/DeutschlandCockpitServer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deutschland
+Group=deutschland
+WorkingDirectory=/opt/deutschland-cockpit/backend
+EnvironmentFile=/opt/deutschland-cockpit/.env.runtime
+ExecStart=/opt/deutschland-cockpit/.venv/bin/uvicorn deutschland_cockpit.main:app --host 0.0.0.0 --port ${DC_PORT} --proxy-headers --no-server-header
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+# Härtung für den unprivilegierten Dienst
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/deutschland-cockpit
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+PrivateDevices=true
+# AF_NETLINK ist für IP-Ermittlung/Netzwerkstatus nötig (sonst leere Adresslisten).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

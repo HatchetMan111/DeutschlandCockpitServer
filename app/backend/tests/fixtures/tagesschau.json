@@ -1,0 +1,29 @@
+{
+  "news": [
+    {
+      "sophoraId": "krim-bruecke-angriff-zugverkehr-100",
+      "externalId": "dea3d4c0-1531-4df3-ba19-77a648f63880",
+      "title": "Zugverkehr auf der Krim-Brücke läuft wieder an",
+      "date": "2026-12-21T13:26:40.266+01:00",
+      "topline": "Nach ukrainischem Angriff",
+      "firstSentence": "Während erste Nahverkehrszüge wieder fahren, bleibt der Fernverkehr eingeschränkt. Das Ausmaß der Schäden ist unklar.",
+      "ressort": "ausland",
+      "shareURL": "https://www.tagesschau.de/ausland/europa/krim-bruecke-angriff-zugverkehr-100.html",
+      "breakingNews": false,
+      "type": "story"
+    },
+    {
+      "sophoraId": "tnt-polen-nato-100",
+      "externalId": "a42ed2c1-e20b-4e31-a9f2-5eddcb9b3907",
+      "title": "Polen verstärkt Schutz für wichtige Sprengstofffabrik",
+      "date": "2026-12-21T03:27:05.699+01:00",
+      "topline": "Nach Explosionen in Serbien",
+      "firstSentence": "Nach der Explosion in Serbien hat Polen den Schutz der Fabrik verstärkt.",
+      "ressort": "ausland",
+      "shareURL": "https://www.tagesschau.de/ausland/europa/tnt-polen-nato-100.html",
+      "breakingNews": false,
+      "type": "story"
+    }
+  ],
+  "type": "news"
+}

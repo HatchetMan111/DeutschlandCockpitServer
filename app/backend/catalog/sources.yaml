@@ -1,0 +1,650 @@
+# Quellenkatalog des Deutschland Cockpit.
+# Grundlage: bundesAPI/deutschland (Core-Wrapper, optionale Extras, verschobene/entfallene Quellen).
+# kind: live | lookup | dataset | key_required | unavailable
+# auth: none | api_key | registration | unknown | n/a
+
+sources:
+  # ── Live-Quellen (v1, ohne Key) ────────────────────────────────────────────
+  - id: nina
+    name: "NINA – Bevölkerungsschutz"
+    category: warnungen
+    kind: live
+    auth: none
+    adapter: nina
+    enabled: true
+    poll_seconds: 120
+    publisher: "Bundesamt für Bevölkerungsschutz und Katastrophenhilfe (BBK)"
+    description: "Amtliche Warnmeldungen aus MOWAS, KATWARN und BIWAPP – deutschlandweit über die NINA-Schnittstelle."
+    docs_url: "https://github.com/bundesAPI/deutschland/tree/main/docs/nina"
+    upstream_url: "https://warnung.bund.de/"
+    license: "BBK NINA – Quellenangabe beachten"
+    notes: "Nur aktive Kartenmeldungen (mapData). Behördliche Detailtexte bleiben beim BBK."
+
+  - id: dwd
+    name: "DWD – Wetterwarnungen"
+    category: wetter
+    kind: live
+    auth: none
+    adapter: dwd
+    enabled: true
+    poll_seconds: 180
+    publisher: "Deutscher Wetterdienst"
+    description: "Amtliche Unwetter- und Wetterwarnungen des DWD für Landkreise und Regionen in Deutschland."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/dwd/README.md"
+    upstream_url: "https://www.dwd.de/DE/wetter/warnungen/warnungen_node.html"
+    license: "DWD Open Data – Quellenangabe"
+    notes: "JSONP-Warnfeed warnWetter; Level 1–4 werden auf low/moderate/severe/extreme abgebildet."
+
+  - id: autobahn
+    name: "Autobahn – Verkehrslage"
+    category: verkehr
+    kind: live
+    auth: none
+    adapter: autobahn
+    enabled: true
+    poll_seconds: 900
+    publisher: "Die Autobahn GmbH des Bundes"
+    description: "Aktuelle Verkehrswarnungen, Sperrungen und Baustellen auf den Bundesautobahnen."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/autobahn/README.md"
+    upstream_url: "https://www.autobahn.de/"
+    license: "Autobahn GmbH – Quellenangabe"
+    notes: "Pro Autobahn gecacht; Standard alle Autobahnen. Straßenliste per DC_AUTOBAHN_ROADS einschränkbar."
+
+  - id: smard
+    name: "SMARD – Stromnetz"
+    category: energie
+    kind: live
+    auth: none
+    adapter: smard
+    enabled: true
+    poll_seconds: 900
+    publisher: "Bundesnetzagentur"
+    description: "Netzlast und Stromerzeugung nach Energieträgern (u. a. Wind, Photovoltaik, Braunkohle, Kernenergie) aus SMARD."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/smard/README.md"
+    upstream_url: "https://www.smard.de/"
+    license: "Bundesnetzagentur SMARD – Quellenangabe"
+    notes: "Stündliche Auflösung; Erneuerbaren-Anteil wird auf die Netzlast bezogen."
+
+  - id: pegel
+    name: "PegelOnline – Wasserstände"
+    category: wasser
+    kind: live
+    auth: none
+    adapter: pegel
+    enabled: true
+    poll_seconds: 600
+    publisher: "Wasserstraßen- und Schifffahrtsverwaltung des Bundes (WSV)"
+    description: "Aktuelle Wasserstände und Messstellen an Bundeswasserstraßen mit Einordnung (niedrig/normal/hoch)."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.pegelonline.wsv.de/"
+    license: "WSV PegelOnline – Quellenangabe"
+    notes: "Nur Messstellen mit aktueller Wasserstandsmessung (W)."
+
+  - id: lebensmittelwarnung
+    name: "Lebensmittelwarnung"
+    category: gesundheit
+    kind: live
+    auth: none
+    adapter: lebensmittelwarnung
+    enabled: true
+    poll_seconds: 900
+    publisher: "Bundesamt für Verbraucherschutz und Lebensmittelsicherheit (BVL)"
+    description: "Öffentliche Warnungen zu Lebensmitteln, Kosmetik und Bedarfsgegenständen aus dem Bundesportal lebensmittelwarnung.de."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.lebensmittelwarnung.de/"
+    license: "BVL – Quellenangabe"
+    notes: "RSS-Gesamtfeed aller Bundesländer und Produkttypen."
+
+  - id: strahlenschutz
+    name: "BfS – ODL-Messnetz"
+    category: umwelt
+    kind: live
+    auth: none
+    adapter: strahlenschutz
+    enabled: true
+    poll_seconds: 900
+    publisher: "Bundesamt für Strahlenschutz"
+    description: "Ortsdosisleistung (Gamma-ODL) der rund 1.700 BfS-Messstellen in Deutschland als Geodaten."
+    docs_url: "https://odlinfo.bfs.de/ODL/DE/service/datenschnittstelle/datenschnittstelle_node.html"
+    upstream_url: "https://odlinfo.bfs.de/"
+    license: "BfS ODL – Nutzungsbedingungen beachten"
+    notes: "Neuer WFS-Endpunkt (imis.bfs.de), da der alte JSON-Endpunkt nicht mehr erreichbar ist."
+
+  - id: travelwarning
+    name: "Auswärtiges Amt – Reisewarnungen"
+    category: reisen
+    kind: live
+    auth: none
+    adapter: travelwarning
+    enabled: true
+    poll_seconds: 900
+    publisher: "Auswärtiges Amt"
+    description: "Aktuelle Reise- und Sicherheitshinweise sowie (Teil-)Reisewarnungen des Auswärtigen Amtes."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/travelwarning/README.md"
+    upstream_url: "https://www.auswaertiges-amt.de/de/ReiseUndSicherheit/reise-und-sicherheitshinweise"
+    license: "Auswärtiges Amt OpenData – Nutzungsbedingungen"
+    notes: "Zeigt Länder mit mindestens einer Warn-/Sicherheitskennzeichnung."
+
+  - id: tagesschau
+    name: "Tagesschau – Nachrichten"
+    category: nachrichten
+    kind: live
+    auth: none
+    adapter: tagesschau
+    enabled: true
+    poll_seconds: 300
+    publisher: "ARD Tagesschau"
+    description: "Aktuelle Hauptmeldungen der Tagesschau als kompakter Nachrichtenstrom."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.tagesschau.de/"
+    license: "ARD Tagesschau – Quellenangabe"
+    notes: "Headline-Feed der öffentlichen api2u-Schnittstelle."
+
+  - id: feiertage
+    name: "Feiertage – Kalender"
+    category: kalender
+    kind: live
+    auth: none
+    adapter: feiertage
+    enabled: true
+    poll_seconds: 21600
+    publisher: "feiertage-api.de"
+    description: "Nächste gesetzliche Feiertage in Deutschland – bundesweit und nach Bundesland."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://feiertage-api.de/"
+    license: "feiertage-api.de – Quellenangabe"
+    notes: "Wird täglich aktualisiert; Anzeige der kommenden Feiertage inkl. Bundesland-Zuordnung."
+
+  # ── Core-Quellen ohne Live-Adapter ─────────────────────────────────────────
+  - id: geo
+    name: "Geo – AdV SmartMapping"
+    category: geo
+    kind: lookup
+    auth: none
+    publisher: "Arbeitsgemeinschaft der Vermessungsverwaltungen (AdV)"
+    description: "Straßen, Hausnummern, Gebäudeumrisse und Geodaten per Koordinaten-Ausschnitt (AdV SmartMapping)."
+    docs_url: "https://github.com/bundesAPI/deutschland#geographic-data"
+    upstream_url: "https://dev.adv-smart.de/"
+    license: "AdV SmartMapping – Nutzungsbedingungen"
+    notes: "Große Vektorabfragen; in v1 nur Katalog, kein Live-Adapter."
+
+  - id: bundesanzeiger
+    name: "Bundesanzeiger – Unternehmen"
+    category: wirtschaft
+    kind: lookup
+    auth: none
+    publisher: "Bundesministerium der Justiz / Bundesanzeiger Verlag"
+    description: "Finanzberichte und Rechnungslegungsunterlagen von Unternehmen aus dem Bundesanzeiger (inkl. Volltextauswertung)."
+    docs_url: "https://github.com/bundesAPI/deutschland#company-data"
+    upstream_url: "https://www.bundesanzeiger.de/"
+    license: "Bundesanzeiger – Nutzungsbedingungen"
+    notes: "Scraping-/ML-lastig; in v1 nur Katalog."
+
+  - id: verena
+    name: "VERENA – Vertretungsstellen NRW"
+    category: bildung
+    kind: lookup
+    auth: none
+    publisher: "Schulministerium Nordrhein-Westfalen"
+    description: "Offene Vertretungsstellen für Lehrkräfte im NRW-Portal VERENA."
+    docs_url: "https://github.com/bundesAPI/deutschland#federal-job-openings"
+    upstream_url: "https://www.schulministerium.nrw/verena"
+    license: "Schulministerium NRW – Quellenangabe"
+    notes: "Nur Nordrhein-Westfalen."
+
+  - id: bundesrat
+    name: "Bundesrat"
+    category: verwaltung
+    kind: lookup
+    auth: unknown
+    publisher: "Bundesrat"
+    description: "Sitzungen, Tagesordnungen und Beschlüsse des Bundesrates über die Bundesrat-API."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/bundesrat/README.md"
+    upstream_url: "https://www.bundesrat.de/"
+    license: "Bundesrat – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: bundestag
+    name: "Bundestag"
+    category: verwaltung
+    kind: lookup
+    auth: api_key
+    publisher: "Deutscher Bundestag"
+    description: "Informationen aus der Bundestag-API (u. a. Abgeordnete, Vorgänge, Sitzungen)."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/bundestag/README.md"
+    upstream_url: "https://www.bundestag.de/"
+    license: "Deutscher Bundestag – Quellenangabe"
+    notes: "API-Key/Registrierung je nach Endpunkt; in v1 nur Katalog."
+
+  - id: destatis
+    name: "Destatis / GENESIS"
+    category: wirtschaft
+    kind: key_required
+    auth: api_key
+    publisher: "Statistisches Bundesamt"
+    description: "Offizielle Statistikdaten aus der GENESIS-Datenbank des Statistischen Bundesamtes."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www-genesis.destatis.de/"
+    license: "Statistisches Bundesamt – Quellenangabe"
+    notes: "GENESIS-Token nötig; in v1 nur Katalog."
+
+  - id: interpol
+    name: "Interpol – Fahndungen"
+    category: verwaltung
+    kind: lookup
+    auth: none
+    publisher: "Interpol"
+    description: "Öffentliche Interpol-Fahndungsdaten (Red Notices) über die Interpol-API."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/interpol/README.md"
+    upstream_url: "https://www.interpol.int/"
+    license: "Interpol – Nutzungsbedingungen"
+    notes: "In v1 nur Katalog."
+
+  - id: jobsuche
+    name: "Jobsuche – Bundesagentur für Arbeit"
+    category: wirtschaft
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Stellenangebote und Jobsuche über die API der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/jobsuche/README.md"
+    upstream_url: "https://www.arbeitsagentur.de/jobsuche/"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key (Client-ID) nötig; in v1 nur Katalog."
+
+  - id: ladestationen
+    name: "Ladestationen – Bundesnetzagentur"
+    category: verkehr
+    kind: lookup
+    auth: none
+    publisher: "Bundesnetzagentur"
+    description: "Ladeinfrastruktur für Elektrofahrzeuge aus dem Ladesäulenregister der Bundesnetzagentur."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/ladestationen/README.md"
+    upstream_url: "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/start.html"
+    license: "Bundesnetzagentur – Quellenangabe"
+    notes: "Große Datenmengen; in v1 nur Katalog."
+
+  - id: mudab
+    name: "MUDAB – Umweltdaten"
+    category: umwelt
+    kind: lookup
+    auth: none
+    publisher: "Umweltbundesamt"
+    description: "Messdaten aus der Umweltdatenbank MUDAB (u. a. Wasser- und Umweltmessstellen)."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/mudab/README.md"
+    upstream_url: "https://www.umweltbundesamt.de/"
+    license: "Umweltbundesamt – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: polizei-brandenburg
+    name: "Polizei Brandenburg – Meldungen"
+    category: nachrichten
+    kind: lookup
+    auth: none
+    publisher: "Polizei Brandenburg"
+    description: "Öffentliche Pressemeldungen der Polizei Brandenburg."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/polizei_brandenburg/README.md"
+    upstream_url: "https://polizei.brandenburg.de/"
+    license: "Polizei Brandenburg – Quellenangabe"
+    notes: "Regionale Quelle; in v1 nur Katalog."
+
+  - id: risikogebiete
+    name: "Risikogebiete (RKI)"
+    category: gesundheit
+    kind: lookup
+    auth: none
+    publisher: "Robert Koch-Institut"
+    description: "RKI-Risikogebietsdaten aus der Corona-Zeit; Endpunkt und Aktualität vor Nutzung prüfen."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/risikogebiete/README.md"
+    upstream_url: "https://www.rki.de/"
+    license: "RKI – Quellenangabe"
+    notes: "Historisch/weitgehend abgelöst; in v1 nur Katalog."
+
+  - id: zoll
+    name: "Zoll"
+    category: verwaltung
+    kind: lookup
+    auth: none
+    publisher: "Generalzolldirektion"
+    description: "Informationen und Daten der Zoll-API."
+    docs_url: "https://github.com/bundesAPI/deutschland/blob/main/docs/zoll/README.md"
+    upstream_url: "https://www.zoll.de/"
+    license: "Zoll – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: handelsregister
+    name: "Handelsregister"
+    category: wirtschaft
+    kind: lookup
+    auth: none
+    publisher: "Justizverwaltungen der Länder"
+    description: "Handelsregister-Recherche; der Wrapper wurde in ein eigenes Repo bundesAPI/handelsregister ausgelagert."
+    docs_url: "https://github.com/bundesAPI/handelsregister"
+    upstream_url: "https://www.handelsregister.de/"
+    license: "Handelsregister – Nutzungsbedingungen"
+    notes: "Nicht mehr Teil des Deutschland-Pakets."
+
+  - id: presseportal
+    name: "Presseportal"
+    category: nachrichten
+    kind: unavailable
+    auth: n/a
+    publisher: "news aktuell"
+    description: "Früherer Presseportal-Wrapper; laut bundesAPI wegen API-Änderungen derzeit nicht verfügbar."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.presseportal.de/"
+    license: "–"
+    notes: "Im bundesAPI-README ausdrücklich als nicht verfügbar markiert."
+
+  # ── Optionale bundesAPI-Extras ─────────────────────────────────────────────
+  - id: abfallnavi
+    name: "Abfallnavi – Abfalltermine"
+    category: umwelt
+    kind: lookup
+    auth: unknown
+    publisher: "regio iT / Kommunen"
+    description: "Abfallkalender und Entsorgungstermine über den Dienst Abfallnavi."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.abfallnavi.de/"
+    license: "Abfallnavi – kommunale Nutzungsbedingungen"
+    notes: "Kommunal unterschiedlich; in v1 nur Katalog."
+
+  - id: ausbildungssuche
+    name: "Ausbildungssuche"
+    category: bildung
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Ausbildungsplatzsuche der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.arbeitsagentur.de/bildung/ausbildung"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: berufssprachkurssuche
+    name: "Berufssprachkurssuche"
+    category: bildung
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Berufssprachkurse in der Kursdatenbank der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.arbeitsagentur.de/"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: bewerberboerse
+    name: "Bewerberbörse"
+    category: wirtschaft
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Bewerberprofil-Daten der Bewerberbörse der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.arbeitsagentur.de/"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: bundeshaushalt
+    name: "Bundeshaushalt"
+    category: wirtschaft
+    kind: dataset
+    auth: none
+    publisher: "Bundesministerium der Finanzen"
+    description: "Daten des Bundeshaushalts (Einnahmen und Ausgaben)."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.bundeshaushalt.de/"
+    license: "BMF Open Data – Quellenangabe"
+    notes: "Datensatz; in v1 nur Katalog."
+
+  - id: bundestag-lobbyregister
+    name: "Lobbyregister Bundestag"
+    category: verwaltung
+    kind: lookup
+    auth: none
+    publisher: "Deutscher Bundestag"
+    description: "Suche im Lobbyregister des Deutschen Bundestages."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.lobbyregister.bundestag.de/"
+    license: "Deutscher Bundestag – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: bundestag-tagesordnung
+    name: "Bundestag – Tagesordnung"
+    category: verwaltung
+    kind: lookup
+    auth: unknown
+    publisher: "Deutscher Bundestag"
+    description: "Tagesordnungen und Sitzungsplanung des Deutschen Bundestages."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.bundestag.de/"
+    license: "Deutscher Bundestag – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: coachingangebote
+    name: "Coachingangebote"
+    category: bildung
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Coachingangebote der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.arbeitsagentur.de/"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: dashboarddeutschland
+    name: "Dashboard Deutschland"
+    category: wirtschaft
+    kind: lookup
+    auth: none
+    publisher: "Statistisches Bundesamt"
+    description: "Ausgewählte gesellschaftliche und wirtschaftliche Indikatoren aus Dashboard Deutschland."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.dashboarddeutschland.de/"
+    license: "Statistisches Bundesamt – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: deutschlandatlas
+    name: "Deutschlandatlas"
+    category: gesellschaft
+    kind: dataset
+    auth: none
+    publisher: "BBSR / Bundesministerium für Wohnen, Stadtentwicklung und Bauwesen"
+    description: "Regionale Karten- und Indikatordaten des Deutschlandatlas."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.deutschlandatlas.bund.de/"
+    license: "BBSR – Quellenangabe"
+    notes: "Statischer Datensatz; in v1 nur Katalog."
+
+  - id: diga
+    name: "DiGA – Digitale Gesundheitsanwendungen"
+    category: gesundheit
+    kind: lookup
+    auth: none
+    publisher: "Bundesinstitut für Arzneimittel und Medizinprodukte"
+    description: "Verzeichnis der erstattungsfähigen digitalen Gesundheitsanwendungen (DiGA)."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://diga.bfarm.de/"
+    license: "BfArM – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: digitale-verwaltung
+    name: "Digitale Verwaltung – Leistungen"
+    category: verwaltung
+    kind: lookup
+    auth: none
+    publisher: "Bund / Länder"
+    description: "Verwaltungsleistungen und Online-Verfahren aus dem Portal für digitale Verwaltung."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://verwaltung.bund.de/"
+    license: "Bund/Länder – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: dip-bundestag
+    name: "DIP – Bundestag"
+    category: verwaltung
+    kind: key_required
+    auth: api_key
+    publisher: "Deutscher Bundestag"
+    description: "Dokumentations- und Informationssystem für Parlamentsmaterialien (DIP) des Bundestages."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://dip.bundestag.de/"
+    license: "Deutscher Bundestag – Quellenangabe"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: ecovisio
+    name: "Ecovisio"
+    category: umwelt
+    kind: lookup
+    auth: unknown
+    publisher: "bundesAPI-Extra"
+    description: "Fachdatenquelle aus dem optionalen bundesAPI-Extra de-ecovisio; Details siehe Paketdokumentation."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://github.com/bundesAPI"
+    license: "Quellenangabe beachten"
+    notes: "In v1 nur Katalog."
+
+  - id: entgeltatlas
+    name: "Entgeltatlas"
+    category: wirtschaft
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Gehaltsdaten nach Beruf und Region aus dem Entgeltatlas der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://web.arbeitsagentur.de/entgeltatlas/"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: hilfsmittel
+    name: "Hilfsmittelverzeichnis"
+    category: gesundheit
+    kind: lookup
+    auth: none
+    publisher: "GKV-Spitzenverband"
+    description: "Hilfsmittel und Produkte aus dem Hilfsmittelverzeichnis der gesetzlichen Krankenkassen."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://hilfsmittel.gkv-spitzenverband.de/"
+    license: "GKV-Spitzenverband – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: hochwasserzentralen
+    name: "Hochwasserzentralen"
+    category: wasser
+    kind: lookup
+    auth: none
+    publisher: "Länder-Hochwasserzentralen (LHP)"
+    description: "Hochwasserlage und Warnungen der Bundesländer über die Hochwasserzentralen-Portale."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.hochwasserzentralen.de/"
+    license: "Länder – Quellenangabe"
+    notes: "Länderspezifische Schnittstellen; in v1 nur Katalog (PegelOnline ist live)."
+
+  - id: klinikatlas
+    name: "Klinikatlas"
+    category: gesundheit
+    kind: lookup
+    auth: none
+    publisher: "Bundesministerium für Gesundheit"
+    description: "Krankenhaussuche mit Qualitätsdaten aus dem Klinikatlas."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://klinikatlas.de/"
+    license: "BMG – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: marktstammdaten
+    name: "Marktstammdatenregister (MaStR)"
+    category: energie
+    kind: dataset
+    auth: registration
+    publisher: "Bundesnetzagentur"
+    description: "Stammdaten aller Strom- und Gaserzeugungsanlagen in Deutschland aus dem Marktstammdatenregister."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.marktstammdatenregister.de/"
+    license: "Bundesnetzagentur – Quellenangabe"
+    notes: "Sehr großer Datensatz/Download; in v1 nur Katalog."
+
+  - id: pflanzenschutzmittelzulassung
+    name: "Pflanzenschutzmittel-Zulassung"
+    category: umwelt
+    kind: lookup
+    auth: none
+    publisher: "Bundesamt für Verbraucherschutz und Lebensmittelsicherheit"
+    description: "Zugelassene Pflanzenschutzmittel und Anwendungsgebiete."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.bvl.bund.de/"
+    license: "BVL – Quellenangabe"
+    notes: "In v1 nur Katalog."
+
+  - id: regionalatlas
+    name: "Regionalatlas"
+    category: gesellschaft
+    kind: dataset
+    auth: none
+    publisher: "Statistische Ämter des Bundes und der Länder"
+    description: "Regionale Statistikdaten für Kreise und kreisfreie Städte."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://regionalatlas.statistikportal.de/"
+    license: "Statistische Ämter – Quellenangabe"
+    notes: "Datensatz; in v1 nur Katalog."
+
+  - id: rigoletto
+    name: "Rigoletto"
+    category: gesellschaft
+    kind: lookup
+    auth: unknown
+    publisher: "bundesAPI-Extra"
+    description: "Fachdatenquelle aus dem optionalen bundesAPI-Extra de-rigoletto; Details siehe Paketdokumentation."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://github.com/bundesAPI"
+    license: "Quellenangabe beachten"
+    notes: "In v1 nur Katalog."
+
+  - id: studiensuche
+    name: "Studiensuche"
+    category: bildung
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Studienangebote und Studienfachsuche der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.arbeitsagentur.de/bildung/studium"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: vag
+    name: "VAG – Verkehrsauskunft"
+    category: verkehr
+    kind: lookup
+    auth: unknown
+    publisher: "Verkehrsverbund / VAG"
+    description: "Fahrplan- und Verkehrsauskunft über den bundesAPI-Extra de-vag."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.vag.de/"
+    license: "Verkehrsverbund – Quellenangabe"
+    notes: "Regionaler Verkehrsverbund; in v1 nur Katalog."
+
+  - id: weiterbildungssuche
+    name: "Weiterbildungssuche"
+    category: bildung
+    kind: key_required
+    auth: api_key
+    publisher: "Bundesagentur für Arbeit"
+    description: "Weiterbildungsangebote in der Weiterbildungssuche der Bundesagentur für Arbeit."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.arbeitsagentur.de/bildung/weiterbildung"
+    license: "Bundesagentur für Arbeit – Nutzungsbedingungen"
+    notes: "API-Key nötig; in v1 nur Katalog."
+
+  - id: luftqualitaet
+    name: "Luftqualität"
+    category: umwelt
+    kind: unavailable
+    auth: n/a
+    publisher: "Umweltbundesamt (geplant)"
+    description: "Wrapper für Luftqualitätsdaten; das Paket de-luftqualitaet existiert laut bundesAPI nicht auf PyPI."
+    docs_url: "https://github.com/bundesAPI/deutschland"
+    upstream_url: "https://www.umweltbundesamt.de/daten/luft/luftdaten"
+    license: "–"
+    notes: "In pyproject.toml auskommentiert."

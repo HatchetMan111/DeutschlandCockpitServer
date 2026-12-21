@@ -1,0 +1,1 @@
+{"warning": [{"identifier": "w1", "title": "A1 | Leverkusen - K\u00f6ln", "subtitle": " K\u00f6ln -> Dortmund", "point": "51.03,6.98", "isBlocked": "false", "startTimestamp": "2026-12-21T09:00:00Z", "description": ["Zeile 1", "Zeile 2"], "delayTimeValue": "7", "abnormalTrafficType": "QUEUING_TRAFFIC", "averageSpeed": "20"}]}

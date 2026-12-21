@@ -1,0 +1,24 @@
+{
+  "NATIONAL": {
+    "Neujahrstag": {
+      "datum": "2100-01-01",
+      "hinweis": ""
+    }
+  },
+  "BY": {
+    "Neujahrstag": {
+      "datum": "2100-01-01",
+      "hinweis": ""
+    },
+    "Heilige Drei Könige": {
+      "datum": "2100-01-06",
+      "hinweis": ""
+    }
+  },
+  "BE": {
+    "Neujahrstag": {
+      "datum": "2100-01-01",
+      "hinweis": ""
+    }
+  }
+}

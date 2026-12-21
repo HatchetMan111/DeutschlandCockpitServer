@@ -1,0 +1,70 @@
+[
+  {
+    "uuid": "6629a4ca-4e2e-40b8-a66c-964d906c6911",
+    "number": "693010",
+    "shortname": "RUHLSDORF OP",
+    "longname": "RUHLSDORF OP",
+    "km": 59.2,
+    "agency": "STANDORT EBERSWALDE",
+    "longitude": 13.566246,
+    "latitude": 52.839183,
+    "voiceServiceNumber": "+49 228 286527 175",
+    "water": {
+      "shortname": "FiK",
+      "longname": "FINOWKANAL"
+    },
+    "timeseries": [
+      {
+        "shortname": "W",
+        "longname": "WASSERSTAND ROHDATEN",
+        "unit": "cm",
+        "equidistance": 15,
+        "currentMeasurement": {
+          "timestamp": "2026-12-21T14:00:00+01:00",
+          "value": 288.0,
+          "stateMnwMhw": "high",
+          "stateNswHsw": "unknown"
+        },
+        "gaugeZero": {
+          "unit": "m. ü. NHN",
+          "value": 34.53,
+          "validFrom": "2010-11-01"
+        }
+      }
+    ]
+  },
+  {
+    "uuid": "8b4f9f7c-3376-4dd8-95c1-de55b1be4dfd",
+    "number": "48700103",
+    "shortname": "MARKLENDORF",
+    "longname": "MARKLENDORF",
+    "km": 38.47,
+    "agency": "VERDEN",
+    "longitude": 9.703456,
+    "latitude": 52.682757,
+    "voiceServiceNumber": "+49 228 286527 002",
+    "water": {
+      "shortname": "ALLER",
+      "longname": "ALLER"
+    },
+    "timeseries": [
+      {
+        "shortname": "W",
+        "longname": "WASSERSTAND ROHDATEN",
+        "unit": "cm",
+        "equidistance": 15,
+        "currentMeasurement": {
+          "timestamp": "2026-12-21T14:00:00+01:00",
+          "value": 115.0,
+          "stateMnwMhw": "normal",
+          "stateNswHsw": "normal"
+        },
+        "gaugeZero": {
+          "unit": "m. ü. NN",
+          "value": 23.01,
+          "validFrom": "1950-11-01"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,36 @@
+{
+  "NATIONAL": {
+    "Neujahrstag": {
+      "datum": "2099-01-01",
+      "hinweis": ""
+    },
+    "Tag der Arbeit": {
+      "datum": "2099-05-01",
+      "hinweis": ""
+    }
+  },
+  "BY": {
+    "Neujahrstag": {
+      "datum": "2099-01-01",
+      "hinweis": ""
+    },
+    "Tag der Arbeit": {
+      "datum": "2099-05-01",
+      "hinweis": ""
+    },
+    "Heilige Drei Könige": {
+      "datum": "2099-01-06",
+      "hinweis": ""
+    }
+  },
+  "BE": {
+    "Neujahrstag": {
+      "datum": "2099-01-01",
+      "hinweis": ""
+    },
+    "Tag der Arbeit": {
+      "datum": "2099-05-01",
+      "hinweis": ""
+    }
+  }
+}

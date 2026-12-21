@@ -1,0 +1,70 @@
+{
+  "type": "FeatureCollection",
+  "totalFeatures": 1677,
+  "numberReturned": 2,
+  "timeStamp": "2026-12-21T13:12:21.702Z",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "odlinfo_odl_1h_latest.fid--2100d05e_1a298bb4115_-635c",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          9.74,
+          49.66
+        ]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": "DEZ3578",
+        "kenn": "081280451",
+        "plz": "97950",
+        "name": "Großrinderfeld",
+        "site_status": 1,
+        "site_status_text": "in Betrieb",
+        "kid": 1,
+        "height_above_sea": 328,
+        "start_measure": "2026-12-21T09:00:00Z",
+        "end_measure": "2026-12-21T10:00:00Z",
+        "value": 0.129,
+        "value_cosmic": 0.046,
+        "value_terrestrial": 0.082,
+        "unit": "µSv/h",
+        "validated": 1,
+        "nuclide": "Gamma-ODL-Brutto",
+        "duration": "1h"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "odlinfo_odl_1h_latest.fid--2100d05e_1a298bb4115_-635b",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          10.88,
+          53.07
+        ]
+      },
+      "geometry_name": "geom",
+      "properties": {
+        "id": "DEZ0349",
+        "kenn": "033540271",
+        "plz": "29499",
+        "name": "Zernien",
+        "site_status": 1,
+        "site_status_text": "in Betrieb",
+        "kid": 5,
+        "height_above_sea": 77,
+        "start_measure": "2026-12-21T11:00:00Z",
+        "end_measure": "2026-12-21T12:00:00Z",
+        "value": 0.087,
+        "value_cosmic": 0.043,
+        "value_terrestrial": 0.044,
+        "unit": "µSv/h",
+        "validated": 1,
+        "nuclide": "Gamma-ODL-Brutto",
+        "duration": "1h"
+      }
+    }
+  ]
+}

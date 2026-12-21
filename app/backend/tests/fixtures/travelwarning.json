@@ -1,0 +1,41 @@
+{
+  "response": {
+    "lastModified": 1787576330,
+    "219624": {
+      "lastModified": 1791884917,
+      "effective": 1788180300,
+      "title": "Libyen: Reise- und Sicherheitshinweise",
+      "countryCode": "LY",
+      "iso3CountryCode": "LBY",
+      "countryName": "Libyen",
+      "warning": true,
+      "partialWarning": false,
+      "situationWarning": false,
+      "situationPartWarning": false
+    },
+    "208984": {
+      "lastModified": 1796292370,
+      "effective": 1796292000,
+      "title": "Benin: Reise- und Sicherheitshinweise",
+      "countryCode": "BJ",
+      "iso3CountryCode": "BEN",
+      "countryName": "Benin",
+      "warning": false,
+      "partialWarning": true,
+      "situationWarning": false,
+      "situationPartWarning": false
+    },
+    "226268": {
+      "lastModified": 1787576330,
+      "effective": 1787577300,
+      "title": "St. Vincent und die Grenadinen: Reise- und Sicherheitshinweise",
+      "countryCode": "VC",
+      "iso3CountryCode": "VCT",
+      "countryName": "St. Vincent und die Grenadinen",
+      "warning": false,
+      "partialWarning": false,
+      "situationWarning": false,
+      "situationPartWarning": false
+    }
+  }
+}
