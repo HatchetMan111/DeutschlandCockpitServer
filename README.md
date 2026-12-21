@@ -59,9 +59,9 @@ Das Update ersetzt Backend und vorgebautes Frontend, behält aber `/var/lib/deut
 
 ## Was die App kann
 
-- **Lagebild:** Karten für alle Live-Quellen mit Kennzahlen, Schweregrad, Datenstand und den wichtigsten Meldungen.
+- **Lagebild:** Karten für alle Live-Quellen mit Kennzahlen, Schweregrad, Datenstand und den wichtigsten Meldungen. Jede Karte zeigt zunächst 3 Top-Meldungen und lässt sich per „Alle X Meldungen anzeigen“ auf die vollständige, scrollbare Liste der Quelle aufklappen.
 - **Deutschlandkarte:** Leaflet/OpenStreetMap mit Layern für Verkehrswarnungen, Baustellen, Pegel und BfS-Messstellen; Listen-Fallback und Hinweis, falls der Kartenhintergrund nicht erreichbar ist.
-- **Meldungsstrom:** Suche und Filter nach Quelle, Kategorie, Bundesland/Region, Schweregrad und Sortierung; Detail-Drawer mit Rohdaten und Original-Link.
+- **Meldungsstrom:** Suche und Filter nach Quelle, Kategorie, Bundesland/Region, Schweregrad und Sortierung; Detail-Drawer mit Rohdaten und Original-Link. Quellenfilter (z. B. Tagesschau) zeigt alle Meldungen der Quelle.
 - **Datenkatalog:** Alle 51 Quellen aus `bundesAPI/deutschland` mit Typ, Zugangsart, Lizenz, Dokumentation und Live-Status.
 - **API-Keys:** Eigene Seite zum Hinterlegen, Ersetzen und Entfernen von Keys für die 11 Quellen mit API-Key-Bedarf (10 `key_required` + Bundestag). Keys werden nur serverseitig gespeichert (SQLite-Datei 0600), nie vollständig an die UI zurückgegeben und in Katalog/Quelle maskiert angezeigt.
 - **Quellenstatus:** Letzter Erfolg/Lauf, Dauer, Einträge, Fehlversuche, nächster Abruf, manueller Refresh mit Cooldown und Erklärung des Aktualisierungsmechanismus.
@@ -80,7 +80,7 @@ Das Update ersetzt Backend und vorgebautes Frontend, behält aber `/var/lib/deut
 | Lebensmittelwarnung (BVL) | Produktwarnungen | 15 Min. |
 | BfS ODL | Ortsdosisleistung von ca. 1.600 Messstellen | 15 Min. |
 | Auswärtiges Amt | Reise- und Sicherheitshinweise | 15 Min. |
-| Tagesschau | Aktuelle Hauptmeldungen | 5 Min. |
+| Tagesschau | Aktuelle Nachrichten aus dem News-Feed (aktuell ~290 Meldungen) | 5 Min. |
 | feiertage-api.de | Nächste gesetzliche Feiertage pro Bundesland | 6 Std. |
 
 ### Wie aktualisieren sich die Daten?
@@ -194,19 +194,19 @@ bash harness/run.sh
 
 ### Verifikationsstand (2026-12-21)
 
-- `pytest`: **45 passed** (Katalog, 10 Adapter mit Fixtures, SQLite, Service-Fehlerisolation, Scheduler/Cooldown/Backoff, API, SPA-Fallback, Security-Header, API-Key-Validierung/Maskierung/CRUD/Cross-Origin-Schutz/Dateirechte)
+- `pytest`: **46 passed** (Katalog, 10 Adapter mit Fixtures, SQLite, Service-Fehlerisolation, Scheduler/Cooldown/Backoff, API, SPA-Fallback, Security-Header, API-Key-Validierung/Maskierung/CRUD/Cross-Origin-Schutz/Dateirechte)
 - `npm run build`: **grün** (Vite 5.4.21)
-- `tools/probe_sources.py`: **10/10 Quellen live erfolgreich** (u. a. 137 DWD-Warnungen, 47 Reisewarnungen, 739 Pegel, 1.562 BfS-Messstellen, 273 Lebensmittelwarnungen)
+- `tools/probe_sources.py`: **10/10 Quellen live erfolgreich** (u. a. 163 DWD-Warnungen, 47 Reisewarnungen, 739 Pegel, 1.562 BfS-Messstellen, 273 Lebensmittelwarnungen, **288 Tagesschau-Meldungen**)
 - `bash -n` + `shellcheck -S warning`: **sauber**
 - Mock-Harness: **179 passed / 0 failed** (Install, Update, Status, Uninstall, Force, DNS-Fallback, Storage/Template-Wahl, Fehlerketten, Einzeiler-Muster)
-- Browser-Check: alle Seiten inkl. API-Keys, Karte (3.924 Punkte, Layer-Schalter, OSM-Kacheln 18/18 geladen), Suche/Filter, Drawer, manueller Refresh, SSE verbunden; Mobil 320/390/430 px über alle sechs Seiten ohne horizontales Scrollen und mit 16-px-Inputs.
+- Browser-Check: alle Seiten inkl. API-Keys, Karte (3.924 Punkte, Layer-Schalter, OSM-Kacheln 18/18 geladen), Suche/Filter, Drawer, manueller Refresh, SSE verbunden; News-Karte 3 → **289 Meldungen** aufgeklappt (scrollbare Liste, „Weniger anzeigen“), Mobil 320/390/430 px über alle sechs Seiten ohne horizontales Scrollen und mit 16-px-Inputs.
 
 ### Live-Test auf Proxmox (2026-12-21)
 
 - **Host:** Proxmox VE 9.1.1 „ProxSmartHome“ (`10.120.1.11`), Storage `local-lvm`, Template `debian-13-standard_13.6-1_amd64`.
 - **Installation:** Der veröffentlichte One-Liner legte CT **210** (`deutschland-cockpit`, unprivileged, 1 vCPU, 1024 MB RAM, 8 GB Disk) an. Der finale Lauf mit `--force` wurde mit **Exit 0** abgeschlossen; die Weboberfläche läuft unter **http://10.120.1.197:8795**.
-- **Daten:** `/health` liefert HTTP 200 mit **10/10 Live-Quellen `ok`** (Version **v1.1.0**); `/api/overview` zeigt ~4.450 Einträge und ~504 Feed-Meldungen (u. a. 144 DWD-Warnungen, 1.669 Autobahn-Einträge, 739 Pegel, 1.562 BfS-Messstellen, 273 Lebensmittelwarnungen). Der Katalog enthält 51 Quellen.
-- **UI:** Lagebild, Karte, Meldungen, Datenkatalog, Quellenstatus und API-Keys im Browser gegen die echte CT-IP geprüft; Kartenkacheln laden mit `Referrer-Policy: strict-origin-when-cross-origin` (18/18 Kacheln, kein „Access blocked“); Mobil 320/390/430 px auf allen sechs Seiten ohne horizontales Scrollen.
+- **Daten:** `/health` liefert HTTP 200 mit **10/10 Live-Quellen `ok`** (Version **v1.1.1**); `/api/overview` zeigt ~4.740 Einträge und 793 Feed-Meldungen (u. a. 163 DWD-Warnungen, 1.663 Autobahn-Einträge, 739 Pegel, 1.562 BfS-Messstellen, 273 Lebensmittelwarnungen, 289 Tagesschau-Meldungen). Der Katalog enthält 51 Quellen.
+- **UI:** Lagebild, Karte, Meldungen, Datenkatalog, Quellenstatus und API-Keys im Browser gegen die echte CT-IP geprüft; Kartenkacheln laden mit `Referrer-Policy: strict-origin-when-cross-origin` (18/18 Kacheln, kein „Access blocked“); Tagesschau-Karte zeigt 3 Top-Meldungen und klappt auf 289 Meldungen auf; Mobil 320/390/430 px auf allen sechs Seiten ohne horizontales Scrollen.
 - **API-Keys:** Test-Key über die UI gespeichert → maskiert angezeigt (`••••••••3456`), Katalog-Badge „Key hinterlegt“, Drawer-Status, DB-Datei 0600, kein Klartext in API-Antworten; Cross-Origin-PUT → 403; Key wieder entfernt.
 - **Reboot:** `pct reboot 210` → Service und `/health` nach 8–15 s wieder HTTP 200, Daten, 10/10 Quellen und ein zuvor gesetzter Test-API-Key erhalten; `UMask=0077` aktiv.
 - **Update:** Veröffentlichter One-Liner mit `--update` → **Exit 0**, SQLite-Daten, API-Keys und `/opt/deutschland-cockpit/.env.runtime` erhalten, danach 10/10 Quellen `ok`; `--status` → Exit 0.
@@ -219,6 +219,7 @@ bash harness/run.sh
 - **Datenstand statt „live“:** Jede Karte zeigt das Alter des letzten erfolgreichen Abrufs. Quellen mit langsamem Rhythmus (Feiertage, SMARD) werden nicht als sekundengenau dargestellt.
 - **Upstream-Änderungen:** `bundesAPI/deutschland` wurde zuletzt im August 2025 aktualisiert. Adapter nutzen deshalb direkte Upstream-Endpunkte und isolieren Fehler pro Quelle. Bricht eine API, bleibt die letzte gute Antwort sichtbar und die Quelle wird als veraltet/fehlerhaft markiert.
 - **BfS:** Der alte JSON-Endpunkt ist nicht mehr erreichbar; der Adapter nutzt den neuen WFS (GeoJSON) unter `imis.bfs.de`.
+- **Tagesschau:** Der Adapter nutzt den News-Feed (`/api2u/news/`) statt der kleinen Homepage; reine Videoeinträge ohne Artikel-URL werden übersprungen. Auf dem Lagebild lassen sich pro Quelle alle Meldungen aufklappen.
 - **Kein Login:** Die Oberfläche ist eine Lese-UI mit API-Key-Verwaltung, aber ohne Benutzer-Login. Nur im vertrauenswürdigen LAN betreiben oder per Reverse Proxy mit Auth absichern. API-Keys werden nur maskiert angezeigt und same-origin geschrieben.
 - **OpenStreetMap-Kacheln:** OSM blockiert Kacheln ohne Referer („No referer sent“). Deshalb sendet der Server `Referrer-Policy: strict-origin-when-cross-origin`; schlägt der Tile-Abruf trotzdem fehl, zeigt die Karte einen Hinweis und die Messpunkte/Fallback-Liste bleiben nutzbar.
 - **Key-Quellen:** Die zehn `key_required`-Quellen und Bundestag bleiben Katalog-Quellen; die UI speichert ihre Keys sicher für die Adapter-Anbindung. Live abgerufen werden in v1 die zehn key-freien Quellen.
