@@ -9,7 +9,9 @@ import httpx
 from ..models import FetchResult
 from .base import BaseAdapter, dedupe_items, get_json, make_item
 
-API_URL = "https://www.tagesschau.de/api2u/homepage/"
+# Der News-Feed liefert deutlich mehr Meldungen als die Homepage (dort nur ~13).
+API_URL = "https://www.tagesschau.de/api2u/news/"
+MAX_ITEMS = 400
 
 
 class TagesschauAdapter(BaseAdapter):
@@ -24,12 +26,18 @@ class TagesschauAdapter(BaseAdapter):
         ressorts: dict[str, int] = {}
         latest = None
         breaking = 0
-        for entry in news[:20]:
+        for entry in news[:MAX_ITEMS]:
             if not isinstance(entry, dict):
                 continue
             title = str(entry.get("title") or "").strip()
             if not title:
                 continue
+            url = entry.get("shareURL") or entry.get("detailsweb")
+            # Reine Videoeinträge haben keine Artikel-URL und würden ins Leere verlinken.
+            if not url and entry.get("type") == "video":
+                continue
+            if not url and entry.get("sophoraId"):
+                url = f"https://www.tagesschau.de/{entry.get('sophoraId')}.html"
             external = str(entry.get("externalId") or entry.get("sophoraId") or title)
             date = entry.get("date")
             date_iso = entry.get("date")
@@ -43,9 +51,6 @@ class TagesschauAdapter(BaseAdapter):
                 breaking += 1
             if date and (latest is None or str(date) > latest):
                 latest = str(date)
-            url = entry.get("shareURL") or (
-                f"https://www.tagesschau.de/{entry.get('sophoraId')}.html" if entry.get("sophoraId") else None
-            )
             items.append(
                 make_item(
                     self.source_id,
@@ -58,13 +63,14 @@ class TagesschauAdapter(BaseAdapter):
                     severity="low" if entry.get("breakingNews") else "info",
                     starts_at=date_iso,
                     updated_at=date_iso,
-                    url=url,
+                    url=url or None,
                     raw={
                         "externalId": entry.get("externalId"),
                         "sophoraId": entry.get("sophoraId"),
                         "ressort": ressort,
                         "topline": topline,
                         "breakingNews": bool(entry.get("breakingNews")),
+                        "type": entry.get("type"),
                     },
                 )
             )

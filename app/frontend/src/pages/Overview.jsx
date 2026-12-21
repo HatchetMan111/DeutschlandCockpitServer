@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react'
 import {
   ArrowUpRight,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   Database,
   Radio,
@@ -9,6 +12,7 @@ import {
   Waves,
   Zap,
 } from 'lucide-react'
+import { api } from '../api.js'
 import {
   formatDate,
   formatDecimal,
@@ -24,26 +28,108 @@ import { sourceMeta } from '../sourceMeta.js'
 import { StatusBadge } from '../components/Badges.jsx'
 import { MixBar } from '../components/Charts.jsx'
 
-function HeadlineList({ items, onOpenItem, emptyText = 'Keine aktiven Meldungen.' }) {
-  if (!items?.length) return <p className="muted small">{emptyText}</p>
+const HEADLINE_PAGE_SIZE = 500
+
+function HeadlineList({ items, sourceId, totalCount, onOpenItem, emptyText = 'Keine aktiven Meldungen.' }) {
+  const [extraItems, setExtraItems] = useState(null)
+  const [remoteTotal, setRemoteTotal] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    setExtraItems(null)
+    setRemoteTotal(null)
+    setError('')
+  }, [sourceId])
+
+  const baseItems = items || []
+  if (!baseItems.length) return <p className="muted small">{emptyText}</p>
+
+  const displayed = extraItems ?? baseItems
+  const total = remoteTotal ?? Math.max(Number(totalCount) || 0, displayed.length)
+  const hasMore = Boolean(sourceId) && total > displayed.length
+
+  const load = async (offset) => {
+    if (!sourceId || loading) return
+    setLoading(true)
+    setError('')
+    try {
+      const data = await api.items({
+        source: sourceId,
+        limit: HEADLINE_PAGE_SIZE,
+        offset,
+        sort: 'severity',
+      })
+      const next = data.items || []
+      setRemoteTotal(Number(data.total) || 0)
+      setExtraItems((current) => {
+        if (offset === 0) return next
+        const merged = [...(current || []), ...next]
+        const seen = new Set()
+        return merged.filter((item) => {
+          if (seen.has(item.id)) return false
+          seen.add(item.id)
+          return true
+        })
+      })
+    } catch (err) {
+      setError(err.message || 'Meldungen konnten nicht geladen werden.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const collapse = () => {
+    setExtraItems(null)
+    setRemoteTotal(null)
+    setError('')
+  }
+
   return (
-    <ul className="headline-list">
-      {items.map((item) => (
-        <li key={item.id}>
-          <button type="button" className="headline-button" onClick={() => onOpenItem(item.id)}>
-            <span className={`severity-pin severity-${item.severity}`} aria-hidden="true" />
-            <span className="headline-copy">
-              <strong>{item.title}</strong>
-              <span className="headline-meta">
-                {item.region}
-                {item.starts_at ? ` · ${timeAgo(item.starts_at)}` : ''}
+    <>
+      <ul className={`headline-list ${extraItems !== null ? 'expanded' : ''}`}>
+        {displayed.map((item) => (
+          <li key={item.id}>
+            <button type="button" className="headline-button" onClick={() => onOpenItem(item.id)}>
+              <span className={`severity-pin severity-${item.severity}`} aria-hidden="true" />
+              <span className="headline-copy">
+                <strong>{item.title}</strong>
+                <span className="headline-meta">
+                  {item.region}
+                  {item.starts_at ? ` · ${timeAgo(item.starts_at)}` : ''}
+                </span>
               </span>
-            </span>
-            <ChevronRight size={15} className="headline-chevron" aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
+              <ChevronRight size={15} className="headline-chevron" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <div className="inline-message error">{error}</div>}
+      {(hasMore || extraItems !== null) && (
+        <div className="headline-actions">
+          {hasMore && (
+            <button
+              type="button"
+              className="text-button headline-more"
+              onClick={() => load(extraItems === null ? 0 : displayed.length)}
+              disabled={loading}
+            >
+              {loading ? <RefreshCw size={14} className="spin" /> : <ChevronDown size={14} />}
+              {loading
+                ? 'Meldungen werden geladen …'
+                : extraItems === null
+                  ? `Alle ${total} Meldungen anzeigen`
+                  : `Weitere ${Math.min(HEADLINE_PAGE_SIZE, total - displayed.length)} Meldungen laden`}
+            </button>
+          )}
+          {extraItems !== null && (
+            <button type="button" className="text-button" onClick={collapse}>
+              <ChevronUp size={14} /> Weniger anzeigen
+            </button>
+          )}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -72,7 +158,7 @@ function DwdBody({ source, onOpenItem }) {
           tone={severe ? 'danger' : ''}
         />
       </div>
-      <HeadlineList items={source.top_items} onOpenItem={onOpenItem} />
+      <HeadlineList items={source.top_items} sourceId={source.id} totalCount={source.feed_item_count ?? source.item_count} onOpenItem={onOpenItem} />
     </>
   )
 }
@@ -91,7 +177,7 @@ function NinaBody({ source, onOpenItem }) {
           ))}
         </div>
       </div>
-      <HeadlineList items={source.top_items} onOpenItem={onOpenItem} emptyText="Keine aktiven NINA-Meldungen." />
+      <HeadlineList items={source.top_items} sourceId={source.id} totalCount={source.feed_item_count ?? source.item_count} onOpenItem={onOpenItem} emptyText="Keine aktiven NINA-Meldungen." />
     </>
   )
 }
@@ -105,7 +191,7 @@ function AutobahnBody({ source, onOpenItem }) {
         <div><strong>{formatNumber(summary.closures)}</strong><span>Sperrungen</span></div>
         <div><strong>{formatNumber(summary.roadworks)}</strong><span>Baustellen</span></div>
       </div>
-      <HeadlineList items={source.top_items} onOpenItem={onOpenItem} emptyText="Keine Verkehrswarnungen auf den erfassten Autobahnen." />
+      <HeadlineList items={source.top_items} sourceId={source.id} totalCount={source.feed_item_count ?? source.item_count} onOpenItem={onOpenItem} emptyText="Keine Verkehrswarnungen auf den erfassten Autobahnen." />
       <p className="card-footnote">{formatNumber(summary.roads_checked)} Autobahnen geprüft{summary.failed_requests ? ` · ${summary.failed_requests} Teilfehler` : ''}</p>
     </>
   )
@@ -143,7 +229,7 @@ function PegelBody({ source, onOpenItem }) {
         </div>
       </div>
       {source.top_items?.length > 0 ? (
-        <HeadlineList items={source.top_items} onOpenItem={onOpenItem} />
+        <HeadlineList items={source.top_items} sourceId={source.id} totalCount={source.feed_item_count ?? source.item_count} onOpenItem={onOpenItem} />
       ) : (
         <p className="muted small">Derzeit kein Pegel über dem normalen Bereich gemeldet.</p>
       )}
@@ -158,7 +244,7 @@ function LebensmittelBody({ source, onOpenItem }) {
       <div className="metric-row">
         <MetricBig value={formatNumber(summary.warnings ?? source.item_count)} label="Produktwarnungen" hint={summary.latest_at ? `Neueste ${timeAgo(summary.latest_at)}` : ''} />
       </div>
-      <HeadlineList items={source.top_items} onOpenItem={onOpenItem} emptyText="Keine aktuellen Produktwarnungen." />
+      <HeadlineList items={source.top_items} sourceId={source.id} totalCount={source.feed_item_count ?? source.item_count} onOpenItem={onOpenItem} emptyText="Keine aktuellen Produktwarnungen." />
     </>
   )
 }
@@ -188,7 +274,7 @@ function TravelBody({ source, onOpenItem }) {
         <MetricBig value={formatNumber(summary.warnings)} label="Reisewarnungen" tone="danger" />
         <MetricBig value={formatNumber(summary.partial_warnings)} label="Teilreisewarnungen" />
       </div>
-      <HeadlineList items={source.top_items} onOpenItem={onOpenItem} />
+      <HeadlineList items={source.top_items} sourceId={source.id} totalCount={source.feed_item_count ?? source.item_count} onOpenItem={onOpenItem} />
       <p className="card-footnote">{formatNumber(summary.countries_total)} Länder im Feed geprüft</p>
     </>
   )
@@ -206,7 +292,7 @@ function TagesschauBody({ source, onOpenItem }) {
           ))}
         </div>
       </div>
-      <HeadlineList items={source.top_items} onOpenItem={onOpenItem} />
+      <HeadlineList items={source.top_items} sourceId={source.id} totalCount={source.feed_item_count ?? source.item_count} onOpenItem={onOpenItem} />
     </>
   )
 }
@@ -303,7 +389,7 @@ function SourceCard({ source, onOpenSource, onOpenFeed, onOpenItem }) {
           </button>
           {hasItems && (
             <button type="button" className="text-button" onClick={() => onOpenFeed(source.id)}>
-              Meldungen <ChevronRight size={14} />
+              Alle Meldungen <ChevronRight size={14} />
             </button>
           )}
         </div>

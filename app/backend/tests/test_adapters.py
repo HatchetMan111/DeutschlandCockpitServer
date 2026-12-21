@@ -236,6 +236,40 @@ async def test_tagesschau_fixture(catalog, settings, fixture_json):
     assert result.summary["ressorts"]
 
 
+async def test_tagesschau_skips_video_without_article_url(catalog, settings):
+    data = {
+        "news": [
+            {
+                "sophoraId": "video-1",
+                "externalId": "v1",
+                "title": "Nur Video",
+                "type": "video",
+                "date": "2026-12-21T19:00:00+01:00",
+                "shareURL": None,
+            },
+            {
+                "sophoraId": "story-1",
+                "externalId": "s1",
+                "title": " Artikel mit Link ",
+                "type": "story",
+                "date": "2026-12-21T18:00:00+01:00",
+                "shareURL": "https://www.tagesschau.de/story-1.html",
+                "ressort": "inland",
+            },
+        ]
+    }
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api2u/news/"
+        return httpx.Response(200, json=data)
+
+    result = await run_adapter("tagesschau", catalog, settings, handler)
+    assert len(result.items) == 1
+    assert result.items[0]["title"] == "Artikel mit Link"
+    assert result.items[0]["url"] == "https://www.tagesschau.de/story-1.html"
+    assert result.summary["news"] == 1
+
+
 async def test_feiertage_fixture(catalog, settings, fixture_json):
     f1 = fixture_json("feiertage_2099.json")
     f2 = fixture_json("feiertage_2100.json")
