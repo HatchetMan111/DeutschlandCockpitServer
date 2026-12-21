@@ -696,7 +696,7 @@ create_container() {
     if [[ -n "$CT_GATEWAY" ]]; then ip_opt+=",gw=${CT_GATEWAY}"; fi
   fi
   net="name=eth0,bridge=${CT_BRIDGE},ip=${ip_opt}"
-  desc="${APP_NAME} (${APP_SLUG}) – Live-Lagebild & Datenkatalog deutscher Public-Data-Quellen"
+  desc="${APP_NAME} (${APP_SLUG}) - Live-Lagebild & Datenkatalog deutscher Public-Data-Quellen"
 
   local -a args=(
     "$CT_ID" "$TEMPLATE_VOLID"
@@ -755,9 +755,11 @@ apt_get() {
   apt-get "$@" || apt-get -o APT::Sandbox::User=root "$@"
 }
 
-echo ">>> Pakete installieren (python3, venv, pip, curl, ca-certificates, tzdata) ..."
+echo ">>> Pakete installieren (python3, venv, curl, ca-certificates, tzdata) ..."
+export DEBIAN_FRONTEND=noninteractive
 apt_get update -qq
-apt_get install -y -qq python3 python3-venv python3-pip curl ca-certificates tzdata >/dev/null
+# --no-install-recommends: python3-pip würde build-essential/gcc/python3-dev nachziehen.
+apt_get install -y -qq --no-install-recommends python3 python3-venv curl ca-certificates tzdata >/dev/null
 
 echo ">>> Zeitzone setzen (${TZ_NAME}) ..."
 if command -v timedatectl >/dev/null 2>&1; then
@@ -811,8 +813,7 @@ echo ">>> Python-Umgebung anlegen + Abhängigkeiten installieren ..."
 if [[ ! -x /opt/deutschland-cockpit/.venv/bin/python ]]; then
   python3 -m venv /opt/deutschland-cockpit/.venv
 fi
-/opt/deutschland-cockpit/.venv/bin/pip install --quiet --upgrade pip
-/opt/deutschland-cockpit/.venv/bin/pip install --quiet --no-cache-dir -r /opt/deutschland-cockpit/backend/requirements.txt
+/opt/deutschland-cockpit/.venv/bin/pip install --quiet --disable-pip-version-check -r /opt/deutschland-cockpit/backend/requirements.txt
 if ! /opt/deutschland-cockpit/.venv/bin/python -c 'import fastapi, uvicorn, httpx, yaml, pydantic' 2>/dev/null; then
   die "Python-Abhängigkeiten konnten nicht importiert werden."
 fi

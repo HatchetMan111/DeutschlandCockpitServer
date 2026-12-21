@@ -158,7 +158,7 @@ DeutschlandCockpit-Proxmox/
 ```bash
 # Backend
 uv venv .venv
-uv pip install --python .venv/bin/python -r app/backend/requirements.txt
+uv pip install --python .venv/bin/python -r app/backend/requirements-dev.txt
 .venv/bin/pytest app/backend/tests
 
 # Live-Bestandsaufnahme gegen die echten APIs

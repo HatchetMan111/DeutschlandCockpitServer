@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import asdict, dataclass
@@ -73,7 +74,9 @@ async def refresh_source(
     if adapter_cls is None:
         message = f"Kein Adapter für '{spec.adapter or spec.id}' registriert"
         duration_ms = int((time.perf_counter() - started) * 1000)
-        db.store_failure(spec.id, error=message, started_at=started_at, duration_ms=duration_ms)
+        await asyncio.to_thread(
+            db.store_failure, spec.id, error=message, started_at=started_at, duration_ms=duration_ms
+        )
         return RefreshOutcome(
             source_id=spec.id,
             ok=False,
@@ -99,7 +102,8 @@ async def refresh_source(
         data = json_safe(result.data if isinstance(result.data, dict) else {})
         fetched_at = iso_now()
         duration_ms = int((time.perf_counter() - started) * 1000)
-        db.store_success(
+        await asyncio.to_thread(
+            db.store_success,
             spec.id,
             fetched_at=fetched_at,
             summary=summary,
@@ -123,7 +127,9 @@ async def refresh_source(
         duration_ms = int((time.perf_counter() - started) * 1000)
         message = f"{type(exc).__name__}: {exc}"[:900]
         logger.warning("Quelle %s fehlgeschlagen nach %s ms: %s", spec.id, duration_ms, message)
-        db.store_failure(spec.id, error=message, started_at=started_at, duration_ms=duration_ms)
+        await asyncio.to_thread(
+            db.store_failure, spec.id, error=message, started_at=started_at, duration_ms=duration_ms
+        )
         return RefreshOutcome(
             source_id=spec.id,
             ok=False,

@@ -151,7 +151,7 @@ class Scheduler:
         assert self._stop_event is not None
         while not self._stop_event.is_set():
             try:
-                statuses = self.db.get_all_statuses()
+                statuses = await asyncio.to_thread(self.db.get_all_statuses)
                 now = utcnow()
                 for spec in self.catalog.live_sources():
                     if spec.id in self._running or spec.id in self._scheduled:
@@ -181,12 +181,12 @@ class Scheduler:
     async def _periodic_job(self, spec: SourceSpec) -> None:
         try:
             outcome = await self._execute(spec)
-            self._schedule_next(spec, outcome)
+            await self._schedule_next(spec, outcome)
         finally:
             self._scheduled.discard(spec.id)
 
-    def _schedule_next(self, spec: SourceSpec, outcome: RefreshOutcome) -> None:
-        status = self.db.get_status(spec.id)
+    async def _schedule_next(self, spec: SourceSpec, outcome: RefreshOutcome) -> None:
+        status = await asyncio.to_thread(self.db.get_status, spec.id)
         failures = int(status.get("consecutive_failures") or 0) if status else 0
         interval = max(30, int(spec.poll_seconds or 300))
         if outcome.ok:
@@ -195,7 +195,7 @@ class Scheduler:
             delay = float(min(interval * (2 ** min(failures, 5)), 3600))
         jitter = random.uniform(0.0, min(30.0, delay * 0.1))
         next_run = utcnow() + timedelta(seconds=delay + jitter)
-        self.db.set_next_run(spec.id, to_iso(next_run))
+        await asyncio.to_thread(self.db.set_next_run, spec.id, to_iso(next_run))
 
     async def _execute(self, spec: SourceSpec) -> RefreshOutcome:
         lock = self._locks.setdefault(spec.id, asyncio.Lock())
@@ -235,5 +235,5 @@ class Scheduler:
             raise RefreshCooldown(int(math.ceil(cooldown - (now_mono - last))))
         self._last_manual[source_id] = now_mono
         outcome = await self._execute(spec)
-        self._schedule_next(spec, outcome)
+        await self._schedule_next(spec, outcome)
         return outcome

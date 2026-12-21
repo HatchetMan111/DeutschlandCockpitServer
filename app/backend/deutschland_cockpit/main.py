@@ -250,7 +250,7 @@ def create_app(
 
     @app.get("/health")
     @app.get("/api/health")
-    async def health() -> dict[str, Any]:
+    def health() -> dict[str, Any]:
         try:
             return health_payload()
         except Exception as exc:  # Health soll immer eine Diagnose liefern
@@ -259,7 +259,7 @@ def create_app(
 
     # ── Overview ─────────────────────────────────────────────────────────────
     @app.get("/api/overview")
-    async def overview(request: Request) -> dict[str, Any]:
+    def overview(request: Request) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         statuses = db.get_all_statuses()
         live_specs = catalog.live_sources()
@@ -286,7 +286,7 @@ def create_app(
 
     # ── Catalog ──────────────────────────────────────────────────────────────
     @app.get("/api/catalog")
-    async def api_catalog(
+    def api_catalog(
         request: Request,
         kind: str | None = Query(default=None),
         category: str | None = Query(default=None),
@@ -317,7 +317,7 @@ def create_app(
 
     # ── Source details ───────────────────────────────────────────────────────
     @app.get("/api/sources/{source_id}")
-    async def source_detail(source_id: str, request: Request) -> dict[str, Any]:
+    def source_detail(source_id: str, request: Request) -> dict[str, Any]:
         spec = catalog.get(source_id)
         if spec is None:
             raise HTTPException(status_code=404, detail=f"Quelle '{source_id}' nicht gefunden")
@@ -338,7 +338,7 @@ def create_app(
 
     # ── Items ────────────────────────────────────────────────────────────────
     @app.get("/api/items")
-    async def api_items(
+    def api_items(
         source: str | None = Query(default=None),
         category: str | None = Query(default=None),
         state: str | None = Query(default=None),
@@ -372,7 +372,7 @@ def create_app(
         }
 
     @app.get("/api/items/{item_id:path}")
-    async def api_item(item_id: str) -> dict[str, Any]:
+    def api_item(item_id: str) -> dict[str, Any]:
         item = db.get_item(item_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Meldung nicht gefunden")
@@ -384,7 +384,7 @@ def create_app(
 
     # ── Map ──────────────────────────────────────────────────────────────────
     @app.get("/api/map")
-    async def api_map(
+    def api_map(
         sources: str | None = Query(default=None, description="Kommagetrennte Quellen-IDs"),
         limit: int = Query(default=6000, ge=1, le=10000),
     ) -> dict[str, Any]:

@@ -121,7 +121,7 @@ async def test_periodic_schedule_success_interval(catalog, settings, tmp_path):
     scheduler, db, _ = _scheduler(catalog, settings, tmp_path, handler)
     spec = catalog.get("dwd")
     db.set_next_run("dwd", iso_now())
-    scheduler._schedule_next(spec, RefreshOutcome("dwd", True, 10, 0, None, iso_now()))
+    await scheduler._schedule_next(spec, RefreshOutcome("dwd", True, 10, 0, None, iso_now()))
     next_run = datetime.fromisoformat(db.get_status("dwd")["next_run_at"])
     assert next_run > datetime.now(timezone.utc) + timedelta(seconds=spec.poll_seconds - 5)
     assert next_run < datetime.now(timezone.utc) + timedelta(seconds=spec.poll_seconds + 60)
