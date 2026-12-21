@@ -208,7 +208,7 @@ bash harness/run.sh
 - **Daten:** `/health` liefert HTTP 200 mit **10/10 Live-Quellen `ok`** (Version **v1.1.0**); `/api/overview` zeigt ~4.450 Einträge und ~504 Feed-Meldungen (u. a. 144 DWD-Warnungen, 1.669 Autobahn-Einträge, 739 Pegel, 1.562 BfS-Messstellen, 273 Lebensmittelwarnungen). Der Katalog enthält 51 Quellen.
 - **UI:** Lagebild, Karte, Meldungen, Datenkatalog, Quellenstatus und API-Keys im Browser gegen die echte CT-IP geprüft; Kartenkacheln laden mit `Referrer-Policy: strict-origin-when-cross-origin` (18/18 Kacheln, kein „Access blocked“); Mobil 320/390/430 px auf allen sechs Seiten ohne horizontales Scrollen.
 - **API-Keys:** Test-Key über die UI gespeichert → maskiert angezeigt (`••••••••3456`), Katalog-Badge „Key hinterlegt“, Drawer-Status, DB-Datei 0600, kein Klartext in API-Antworten; Cross-Origin-PUT → 403; Key wieder entfernt.
-- **Reboot:** `pct reboot 210` → Service und `/health` nach 15 s wieder HTTP 200, Daten und 10/10 Quellen erhalten.
+- **Reboot:** `pct reboot 210` → Service und `/health` nach 8–15 s wieder HTTP 200, Daten, 10/10 Quellen und ein zuvor gesetzter Test-API-Key erhalten; `UMask=0077` aktiv.
 - **Update:** Veröffentlichter One-Liner mit `--update` → **Exit 0**, SQLite-Daten, API-Keys und `/opt/deutschland-cockpit/.env.runtime` erhalten, danach 10/10 Quellen `ok`; `--status` → Exit 0.
 
 **Hinweis:** Die Live-Test-Installation läuft auf CT 210 und kann mit `--uninstall` wieder entfernt werden.
