@@ -18,7 +18,7 @@ TimeoutStopSec=20
 # Härtung für den unprivilegierten Dienst
 NoNewPrivileges=true
 PrivateTmp=true
-Umask=0077
+UMask=0077
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/deutschland-cockpit

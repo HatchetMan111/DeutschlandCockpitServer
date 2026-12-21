@@ -124,11 +124,7 @@ class Database:
         finally:
             conn.close()
 
-    def init_schema(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.connect() as conn:
-            conn.executescript(SCHEMA)
-            conn.commit()
+    def _secure_files(self) -> None:
         # Die DB enthält ggf. API-Keys → nur für den Service-User lesbar.
         for candidate in (self.path, Path(f"{self.path}-wal"), Path(f"{self.path}-shm")):
             if candidate.exists():
@@ -136,6 +132,13 @@ class Database:
                     candidate.chmod(0o600)
                 except OSError:
                     pass
+
+    def init_schema(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as conn:
+            conn.executescript(SCHEMA)
+            conn.commit()
+        self._secure_files()
 
     # ── API-Keys ─────────────────────────────────────────────────────────────
     def set_api_key(self, source_id: str, secret: str) -> str:
@@ -152,12 +155,14 @@ class Database:
                 (source_id, secret, updated_at),
             )
             conn.commit()
+            self._secure_files()
         return updated_at
 
     def delete_api_key(self, source_id: str) -> bool:
         with self.connect() as conn:
             cursor = conn.execute("DELETE FROM api_keys WHERE source_id = ?", (source_id,))
             conn.commit()
+            self._secure_files()
             return cursor.rowcount > 0
 
     def get_api_key(self, source_id: str) -> str | None:
