@@ -45,4 +45,13 @@ export const api = {
   map: (params) => request(withQuery('/api/map', params)),
   refresh: (sourceId) =>
     request(`/api/refresh/${encodeURIComponent(sourceId)}`, { method: 'POST' }),
+  keys: () => request('/api/keys'),
+  setKey: (sourceId, value) =>
+    request(`/api/keys/${encodeURIComponent(sourceId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value }),
+    }),
+  deleteKey: (sourceId) =>
+    request(`/api/keys/${encodeURIComponent(sourceId)}`, { method: 'DELETE' }),
 }

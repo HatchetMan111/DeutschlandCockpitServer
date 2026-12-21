@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Clock,
   ExternalLink,
+  KeyRound,
   MapPin,
   RefreshCw,
   X,
@@ -230,6 +231,25 @@ export function SourceDrawer({ sourceId, onClose, onOpenFeed }) {
             </div>
           </div>
           <p className="drawer-description">{source.description}</p>
+
+          {data.key && (
+            <div className={`key-drawer-box ${data.key.configured ? 'configured' : 'missing'}`}>
+              <div>
+                <span className="key-drawer-label">API-Key</span>
+                <strong>
+                  {data.key.configured
+                    ? `Hinterlegt (${data.key.masked})`
+                    : 'Nicht hinterlegt'}
+                </strong>
+                {data.key.updated_at && (
+                  <small>gespeichert {formatDateTime(data.key.updated_at)}</small>
+                )}
+              </div>
+              <a className="text-button" href="#/keys" onClick={onClose}>
+                <KeyRound size={14} /> {data.key.configured ? 'Verwalten' : 'Key setzen'}
+              </a>
+            </div>
+          )}
 
           {isLive && status && (
             <div className="detail-meta-grid">

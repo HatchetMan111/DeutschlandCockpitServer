@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight, BookOpen, Database, ExternalLink, RotateCcw, Search } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Database, ExternalLink, KeyRound, RotateCcw, Search } from 'lucide-react'
 import {
   CATEGORY_LABELS,
   KIND_LABELS,
@@ -36,6 +36,12 @@ function CatalogCard({ source, onOpenSource, onOpenFeed }) {
         <div className="catalog-badges">
           <CategoryBadge category={source.category} />
           <KindBadge kind={source.kind} />
+          {source.key_required && (
+            <span className={`badge key-badge ${source.key_configured ? 'configured' : 'missing'}`}>
+              <KeyRound size={12} aria-hidden="true" />
+              {source.key_configured ? 'Key hinterlegt' : 'Key fehlt'}
+            </span>
+          )}
         </div>
         {source.is_live && <StatusBadge status={source.status} />}
       </header>
@@ -78,6 +84,11 @@ function CatalogCard({ source, onOpenSource, onOpenFeed }) {
               Meldungen
             </button>
           )}
+          {source.key_required && (
+            <a className="text-button" href="#/keys">
+              <KeyRound size={14} /> {source.key_configured ? 'Key verwalten' : 'Key setzen'}
+            </a>
+          )}
           <button type="button" className="text-button" onClick={() => onOpenSource(source.id)}>
             Details <ArrowUpRight size={14} />
           </button>
@@ -95,6 +106,8 @@ export default function CatalogPage({ catalog, loading, onOpenSource, onOpenFeed
   const sources = catalog?.sources || []
   const counts = catalog?.counts || {}
   const categories = catalog?.categories || []
+  const keySources = sources.filter((source) => source.key_required)
+  const configuredKeys = keySources.filter((source) => source.key_configured).length
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -146,6 +159,9 @@ export default function CatalogPage({ catalog, loading, onOpenSource, onOpenFeed
             {KIND_LABELS[entry]} <strong>{counts[entry] ?? 0}</strong>
           </button>
         ))}
+        <a className="kind-chip key-chip" href="#/keys">
+          <KeyRound size={14} aria-hidden="true" /> API-Keys <strong>{configuredKeys}/{keySources.length}</strong>
+        </a>
       </div>
 
       <div className="filter-card">

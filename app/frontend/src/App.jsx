@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
   Database,
+  KeyRound,
   LayoutDashboard,
   List,
   Map as MapIcon,
@@ -14,6 +15,7 @@ import MapPage from './pages/MapPage.jsx'
 import FeedPage from './pages/FeedPage.jsx'
 import CatalogPage from './pages/CatalogPage.jsx'
 import SourcesPage from './pages/SourcesPage.jsx'
+import KeysPage from './pages/KeysPage.jsx'
 import { ItemDrawer, SourceDrawer } from './components/Drawers.jsx'
 
 const ROUTES = [
@@ -22,6 +24,7 @@ const ROUTES = [
   { id: 'meldungen', label: 'Meldungen', Icon: List },
   { id: 'katalog', label: 'Datenkatalog', Icon: Database },
   { id: 'quellen', label: 'Quellen', Icon: Activity },
+  { id: 'keys', label: 'API-Keys', Icon: KeyRound },
 ]
 
 function routeFromHash() {
@@ -229,6 +232,14 @@ export default function App() {
         {route === 'quellen' && (
           <SourcesPage overview={overview} onReload={loadOverview} onOpenSource={openSource} />
         )}
+        {route === 'keys' && (
+          <KeysPage
+            onChanged={() => {
+              loadCatalog()
+              loadOverview()
+            }}
+          />
+        )}
 
         <footer className="site-footer">
           <span>Deutschland Cockpit {overview?.version ? `v${overview.version}` : ''}</span>
@@ -248,8 +259,7 @@ export default function App() {
             aria-current={route === id ? 'page' : undefined}
           >
             <Icon size={20} aria-hidden="true" />
-            <span>{label === 'Datenkatalog' ? 'Katalog' : label}</span>
-          </a>
+            <span>{label === 'Datenkatalog' ? 'Katalog' : label}</span>          </a>
         ))}
       </nav>
 

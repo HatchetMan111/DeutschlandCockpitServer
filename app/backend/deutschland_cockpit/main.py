@@ -11,12 +11,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel
 
 from .catalog import Catalog, SourceSpec
 from .config import VERSION, Settings
 from .db import Database
+from .keys import (
+    KeyValidationError,
+    is_key_source,
+    key_guidance,
+    mask_secret,
+    normalize_secret,
+)
 from .models import SEVERITIES, SEVERITY_RANK
 from .scheduler import (
     EventBus,
@@ -41,6 +49,10 @@ CSP = (
     "base-uri 'self'; "
     "frame-ancestors 'self'"
 )
+
+
+class ApiKeyPayload(BaseModel):
+    value: str
 
 
 def _parse_dt(value: Any) -> datetime | None:
@@ -217,9 +229,26 @@ def create_app(
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
+        # Schreibende Anfragen nur aus der gleichen Origin (kein CSRF von Fremdseiten).
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            origin = request.headers.get("origin")
+            if origin:
+                host = request.headers.get("host", "")
+                allowed = {f"http://{host}", f"https://{host}"}
+                if origin not in allowed:
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Cross-Origin-Anfrage blockiert."},
+                        headers={
+                            "X-Content-Type-Options": "nosniff",
+                            "Content-Security-Policy": CSP,
+                        },
+                    )
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("Referrer-Policy", "same-origin")
+        # strict-origin-when-cross-origin sendet bei OSM-Tiles den Origin-Referer;
+        # same-origin würde den Referer entfernen und OSM blockt die Kacheln ("No referer sent").
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
         response.headers.setdefault("Content-Security-Policy", CSP)
@@ -294,6 +323,7 @@ def create_app(
     ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         statuses = db.get_all_statuses()
+        key_statuses = db.list_api_keys()
         entries = []
         query = (q or "").strip().lower()
         for spec in catalog.all():
@@ -305,7 +335,13 @@ def create_app(
                 haystack = f"{spec.id} {spec.name} {spec.description} {spec.publisher} {spec.notes}".lower()
                 if query not in haystack:
                     continue
-            entries.append(_catalog_entry(spec, db, statuses, settings, now))
+            entry = _catalog_entry(spec, db, statuses, settings, now)
+            key_entry = key_statuses.get(spec.id) if is_key_source(spec) else None
+            entry["key_required"] = is_key_source(spec)
+            entry["key_configured"] = bool(key_entry)
+            entry["key_masked"] = mask_secret(key_entry["secret"]) if key_entry else None
+            entry["key_updated_at"] = key_entry["updated_at"] if key_entry else None
+            entries.append(entry)
         categories = sorted({spec.category for spec in catalog.all()})
         return {
             "generated_at": now.isoformat(timespec="seconds"),
@@ -326,15 +362,119 @@ def create_app(
         status = db.get_status(source_id)
         runs = db.get_recent_runs(source_id, limit=20)
         view = _live_view(spec, db, status, settings, now, include_top=False) if spec.is_live else None
+        key_entry = db.list_api_keys().get(source_id) if is_key_source(spec) else None
+        key_info = None
+        if is_key_source(spec):
+            guidance = key_guidance(spec.id)
+            key_info = {
+                "required": True,
+                "configured": bool(key_entry),
+                "masked": mask_secret(key_entry["secret"]) if key_entry else None,
+                "updated_at": key_entry["updated_at"] if key_entry else None,
+                "label": guidance["label"],
+                "placeholder": guidance["placeholder"],
+                "help": guidance["help"],
+            }
         return {
             "generated_at": now.isoformat(timespec="seconds"),
             "source": spec.to_public(),
             "status": view,
+            "key": key_info,
             "fetched_at": snapshot["fetched_at"] if snapshot else None,
             "summary": snapshot["summary"] if snapshot else {},
             "data": snapshot["data"] if snapshot else {},
             "runs": runs,
         }
+
+    # ── API-Keys ─────────────────────────────────────────────────────────────
+    def api_key_view(
+        spec: SourceSpec, entry: dict[str, str] | None
+    ) -> dict[str, Any]:
+        guidance = key_guidance(spec.id)
+        configured = bool(entry)
+        return {
+            "id": spec.id,
+            "name": spec.name,
+            "category": spec.category,
+            "kind": spec.kind,
+            "auth": spec.auth,
+            "publisher": spec.publisher,
+            "description": spec.description,
+            "docs_url": spec.docs_url,
+            "upstream_url": spec.upstream_url,
+            "notes": spec.notes,
+            "key_label": guidance["label"],
+            "key_placeholder": guidance["placeholder"],
+            "key_help": guidance["help"],
+            "configured": configured,
+            "masked": mask_secret(entry["secret"]) if entry else None,
+            "updated_at": entry["updated_at"] if entry else None,
+        }
+
+    @app.get("/api/keys")
+    def api_keys(response: Response) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        key_statuses = db.list_api_keys()
+        entries = [
+            api_key_view(spec, key_statuses.get(spec.id))
+            for spec in catalog.all()
+            if is_key_source(spec)
+        ]
+        configured = sum(1 for entry in entries if entry["configured"])
+        return {
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "counts": {"total": len(entries), "configured": configured},
+            "security_note": (
+                "API-Keys werden ausschließlich im Backend gespeichert (Dateirechte 0600) "
+                "und nur maskiert an die Oberfläche zurückgegeben. Die Oberfläche hat kein "
+                "Login – nur im vertrauenswürdigen LAN betreiben."
+            ),
+            "keys": entries,
+        }
+
+    @app.put("/api/keys/{source_id}")
+    def set_api_key(
+        source_id: str, payload: ApiKeyPayload, response: Response
+    ) -> dict[str, Any]:
+        spec = catalog.get(source_id)
+        if spec is None:
+            raise HTTPException(status_code=404, detail=f"Quelle '{source_id}' nicht gefunden")
+        if not is_key_source(spec):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Für die Quelle '{spec.name}' ist kein API-Key vorgesehen.",
+            )
+        try:
+            secret = normalize_secret(payload.value)
+        except KeyValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        updated_at = db.set_api_key(source_id, secret)
+        logger.info("API-Key für Quelle %s gespeichert", source_id)
+        response.headers["Cache-Control"] = "no-store"
+        guidance = key_guidance(source_id)
+        return {
+            "source_id": source_id,
+            "configured": True,
+            "masked": mask_secret(secret),
+            "updated_at": updated_at,
+            "key_label": guidance["label"],
+        }
+
+    @app.delete("/api/keys/{source_id}")
+    def delete_api_key(source_id: str, response: Response) -> dict[str, Any]:
+        spec = catalog.get(source_id)
+        if spec is None:
+            raise HTTPException(status_code=404, detail=f"Quelle '{source_id}' nicht gefunden")
+        if not is_key_source(spec):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Für die Quelle '{spec.name}' ist kein API-Key vorgesehen.",
+            )
+        deleted = db.delete_api_key(source_id)
+        response.headers["Cache-Control"] = "no-store"
+        if deleted:
+            logger.info("API-Key für Quelle %s entfernt", source_id)
+        return {"source_id": source_id, "configured": False, "deleted": deleted}
 
     # ── Items ────────────────────────────────────────────────────────────────
     @app.get("/api/items")

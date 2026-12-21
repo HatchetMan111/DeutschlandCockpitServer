@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { ChevronRight, Layers, MapPin, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Layers, MapPin, RefreshCw } from 'lucide-react'
 import { api } from '../api.js'
 import { formatDateTime, severityLabel, shortText, timeAgo } from '../format.js'
 import { SeverityBadge } from '../components/Badges.jsx'
@@ -76,6 +76,7 @@ export default function MapPage({ dataVersion, onOpenItem }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
+  const [tileWarning, setTileWarning] = useState(false)
   const [layers, setLayers] = useState({
     verkehr: true,
     baustellen: false,
@@ -120,10 +121,22 @@ export default function MapPage({ dataVersion, onOpenItem }) {
       zoomControl: true,
       attributionControl: true,
     })
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
-    }).addTo(map)
+    })
+    let tileErrors = 0
+    tileLayer.on('tileerror', () => {
+      tileErrors += 1
+      if (tileErrors >= 2) setTileWarning(true)
+    })
+    tileLayer.on('tileload', () => {
+      if (tileErrors > 0) {
+        tileErrors = 0
+        setTileWarning(false)
+      }
+    })
+    tileLayer.addTo(map)
     L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map)
     groupRef.current = L.layerGroup().addTo(map)
     mapRef.current = map
@@ -227,6 +240,15 @@ export default function MapPage({ dataVersion, onOpenItem }) {
         <div ref={mapElRef} className="map-canvas" aria-label="Karte von Deutschland mit Messpunkten" />
         {loading && items.length === 0 && (
           <div className="map-loading"><RefreshCw size={18} className="spin" /> Kartendaten werden geladen …</div>
+        )}
+        {tileWarning && (
+          <div className="map-tile-warning" role="status">
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>
+              Kartenhintergrund (OpenStreetMap) derzeit nicht erreichbar – Messpunkte und
+              Fallback-Liste bleiben nutzbar.
+            </span>
+          </div>
         )}
       </div>
 

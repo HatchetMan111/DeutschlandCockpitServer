@@ -851,6 +851,9 @@ chown root:deutschland "$ENV_FILE"
 chmod 640 "$ENV_FILE"
 chown -R deutschland:deutschland /var/lib/deutschland-cockpit
 chmod 750 /var/lib/deutschland-cockpit
+if [[ -f /var/lib/deutschland-cockpit/cockpit.db ]]; then
+  chmod 600 /var/lib/deutschland-cockpit/cockpit.db
+fi
 
 echo ">>> Service aktivieren + starten ..."
 systemctl daemon-reload

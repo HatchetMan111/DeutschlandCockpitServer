@@ -82,6 +82,26 @@ export default function SourcesPage({ overview, onReload, onOpenSource }) {
         <div className="status-tile pending"><strong>{live.pending || 0}</strong><span>Wartet</span></div>
       </section>
 
+      <div className="refresh-info">
+        <div className="refresh-info-title">
+          <RefreshCw size={15} aria-hidden="true" /> So aktualisieren sich die Daten
+        </div>
+        <ul>
+          <li>
+            <strong>Automatisch:</strong> Der Scheduler ruft jede Live-Quelle im eigenen Intervall
+            neu ab (2–15 Min., Feiertage alle 6 Std.).
+          </li>
+          <li>
+            <strong>Live in der Oberfläche:</strong> Neue Datenstände kommen per SSE sofort an;
+            zusätzlich lädt die UI alle 60 Sekunden nach.
+          </li>
+          <li>
+            <strong>Manuell:</strong> „Jetzt aktualisieren“ stößt einen Abruf an – pro Quelle mit
+            30 Sekunden Cooldown. Nach Fehlern greift Backoff bis 1 Stunde.
+          </li>
+        </ul>
+      </div>
+
       <section className="status-list">
         {sources.map((source) => {
           const meta = sourceMeta(source.id)

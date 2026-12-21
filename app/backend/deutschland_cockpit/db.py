@@ -76,6 +76,12 @@ CREATE INDEX IF NOT EXISTS idx_items_category ON items(category);
 CREATE INDEX IF NOT EXISTS idx_items_severity ON items(severity);
 CREATE INDEX IF NOT EXISTS idx_items_starts ON items(starts_at DESC);
 CREATE INDEX IF NOT EXISTS idx_items_routine ON items(routine);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+    source_id TEXT PRIMARY KEY,
+    secret TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 _SORT_SEVERITY_SQL = """CASE severity
@@ -123,6 +129,53 @@ class Database:
         with self.connect() as conn:
             conn.executescript(SCHEMA)
             conn.commit()
+        # Die DB enthält ggf. API-Keys → nur für den Service-User lesbar.
+        for candidate in (self.path, Path(f"{self.path}-wal"), Path(f"{self.path}-shm")):
+            if candidate.exists():
+                try:
+                    candidate.chmod(0o600)
+                except OSError:
+                    pass
+
+    # ── API-Keys ─────────────────────────────────────────────────────────────
+    def set_api_key(self, source_id: str, secret: str) -> str:
+        updated_at = iso_now()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO api_keys (source_id, secret, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(source_id) DO UPDATE SET
+                    secret = excluded.secret,
+                    updated_at = excluded.updated_at
+                """,
+                (source_id, secret, updated_at),
+            )
+            conn.commit()
+        return updated_at
+
+    def delete_api_key(self, source_id: str) -> bool:
+        with self.connect() as conn:
+            cursor = conn.execute("DELETE FROM api_keys WHERE source_id = ?", (source_id,))
+            conn.commit()
+            return cursor.rowcount > 0
+
+    def get_api_key(self, source_id: str) -> str | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT secret FROM api_keys WHERE source_id = ?", (source_id,)
+            ).fetchone()
+        return row["secret"] if row else None
+
+    def list_api_keys(self) -> dict[str, dict[str, str]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT source_id, secret, updated_at FROM api_keys"
+            ).fetchall()
+        return {
+            row["source_id"]: {"secret": row["secret"], "updated_at": row["updated_at"]}
+            for row in rows
+        }
 
     # ── Status / Runs ────────────────────────────────────────────────────────
     def get_status(self, source_id: str) -> dict[str, Any] | None:
