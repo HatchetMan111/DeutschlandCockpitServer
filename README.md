@@ -189,7 +189,16 @@ bash harness/run.sh
 - Mock-Harness: **179 passed / 0 failed** (Install, Update, Status, Uninstall, Force, DNS-Fallback, Storage/Template-Wahl, Fehlerketten, Einzeiler-Muster)
 - Browser-Check gegen lokalen Server mit echten Live-Daten: alle fünf Seiten, Karte (3.964 Punkte, Layer-Schalter), Suche/Filter, Meldungs- und Quellendrawer, manueller Refresh, SSE verbunden; Mobil 320/360/375/390/414/430 px ohne horizontales Scrollen und mit 16-px-Inputs.
 
-**Offen:** Die echte Proxmox-Live-Installation über den veröffentlichten One-Liner inkl. Reboot- und Update-Test ist noch nicht durchgeführt (kein PVE-Zugang in dieser Sitzung, Repo noch nicht gepusht). Nach dem Push mit dem One-Liner auf einem Proxmox-Host nachholen und hier mit Datum, CT-ID und IP dokumentieren.
+### Live-Test auf Proxmox (2026-12-21)
+
+- **Host:** Proxmox VE 9.1.1 „ProxSmartHome“ (`10.120.1.11`), Storage `local-lvm`, Template `debian-13-standard_13.6-1_amd64`.
+- **Installation:** Der veröffentlichte One-Liner legte CT **210** (`deutschland-cockpit`, unprivileged, 1 vCPU, 1024 MB RAM, 8 GB Disk) an. Der finale Lauf mit `--force` wurde mit **Exit 0** abgeschlossen; die Weboberfläche läuft unter **http://10.120.1.197:8795**.
+- **Daten:** `/health` liefert HTTP 200 mit **10/10 Live-Quellen `ok`**; `/api/overview` zeigt 4.460 Einträge und 505 Feed-Meldungen (u. a. 137 DWD-Warnungen, 1.688 Autobahn-Einträge, 739 Pegel, 1.562 BfS-Messstellen, 273 Lebensmittelwarnungen). Der Katalog enthält 51 Quellen.
+- **UI:** Lagebild, Karte, Meldungen, Datenkatalog und Quellenstatus im Browser gegen die echte CT-IP geprüft; Mobil 320/390/430 px ohne horizontales Scrollen.
+- **Reboot:** `pct reboot 210` → Service und `/health` nach 15 s wieder HTTP 200, Daten und 10/10 Quellen erhalten.
+- **Update:** Veröffentlichter One-Liner mit `--update` → **Exit 0**, SQLite-Daten und `/opt/deutschland-cockpit/.env.runtime` erhalten, danach 10/10 Quellen `ok`; `--status` → Exit 0.
+
+**Hinweis:** Die Live-Test-Installation läuft auf CT 210 und kann mit `--uninstall` wieder entfernt werden.
 
 ## Bekannte Hinweise
 
