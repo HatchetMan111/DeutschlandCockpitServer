@@ -754,6 +754,8 @@ printf 'local-lvm lvmthin 165195776 155000000 10195776\nlocal dir 71126168 65000
 run --yes
 assert_nonzero
 assert_out "Kein Storage hat genug freien Platz für 8 GB"
+assert_out "Es wurde kein Container erstellt"
+assert_no_out "pct enter"
 assert_no_calls "pct create"
 
 t "H6 expliziter Storage mit zu wenig Platz → Abbruch"

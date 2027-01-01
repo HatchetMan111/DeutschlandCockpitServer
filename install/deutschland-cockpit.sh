@@ -120,19 +120,19 @@ on_error() {
     printf 'Phase     : %s\n' "$CURRENT_STAGE"
     printf 'CTID      : %s\n' "${CT_ID:-<noch nicht gesetzt>}"
     printf '================================================\n'
-    if [[ -n "${CT_ID:-}" ]] && command -v pct >/dev/null 2>&1; then
-      if pct status "$CT_ID" &>/dev/null; then
-        printf '\n--- Container-Diagnose (%s) ---\n' "$CT_ID"
-        pct status "$CT_ID" 2>&1 || true
-        if pct status "$CT_ID" 2>/dev/null | grep -q running; then
-          pct exec "$CT_ID" -- systemctl status "$SERVICE_NAME" --no-pager -l 2>&1 || true
-          pct exec "$CT_ID" -- journalctl -u "$SERVICE_NAME" -n 30 --no-pager 2>&1 || true
-          pct exec "$CT_ID" -- sh -c 'tail -n 30 /var/log/deutschland-cockpit-setup.log 2>/dev/null || true' 2>&1 || true
-        fi
+    if [[ -n "${CT_ID:-}" ]] && command -v pct >/dev/null 2>&1 && pct status "$CT_ID" &>/dev/null; then
+      printf '\n--- Container-Diagnose (%s) ---\n' "$CT_ID"
+      pct status "$CT_ID" 2>&1 || true
+      if pct status "$CT_ID" 2>/dev/null | grep -q running; then
+        pct exec "$CT_ID" -- systemctl status "$SERVICE_NAME" --no-pager -l 2>&1 || true
+        pct exec "$CT_ID" -- journalctl -u "$SERVICE_NAME" -n 30 --no-pager 2>&1 || true
+        pct exec "$CT_ID" -- sh -c 'tail -n 30 /var/log/deutschland-cockpit-setup.log 2>/dev/null || true' 2>&1 || true
       fi
+      printf 'Komplette Ausgabe steht oben. Container bleibt zur Inspektion bestehen:\n'
+      printf '  pct enter %s\n' "$CT_ID"
+    else
+      printf 'Es wurde kein Container erstellt – es sind keine Container-Reste zu entfernen.\n'
     fi
-    printf 'Komplette Ausgabe steht oben. Container bleibt zur Inspektion bestehen:\n'
-    printf '  pct enter %s\n' "${CT_ID:-<id>}"
     printf 'Für den vollen bash -x-Trace erneut mit --debug starten.\n'
   } >&2
 }
