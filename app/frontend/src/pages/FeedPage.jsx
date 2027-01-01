@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, Filter, RefreshCw, RotateCcw, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, Filter, RefreshCw, RotateCcw, Search } from 'lucide-react'
 import { api } from '../api.js'
 import {
   CATEGORY_LABELS,
@@ -15,6 +15,8 @@ import {
 import { sourceMeta } from '../sourceMeta.js'
 import { SeverityBadge } from '../components/Badges.jsx'
 
+const PAGE_SIZE = 500
+
 function FeedRow({ item, onOpenItem }) {
   const meta = sourceMeta(item.source_id)
   const Icon = meta.Icon
@@ -25,7 +27,7 @@ function FeedRow({ item, onOpenItem }) {
         <span className="feed-body">
           <span className="feed-top">
             <span className="feed-source">
-              <span className={`mini-icon tone-${meta.tone}`}><Icon size={13} aria-hidden="true" /></span>
+              <span className={`mini-icon tone-${meta.tone}`} aria-hidden="true"><Icon size={13} /></span>
               {meta.short}
             </span>
             <SeverityBadge severity={item.severity} dot />
@@ -45,7 +47,7 @@ function FeedRow({ item, onOpenItem }) {
   )
 }
 
-export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) {
+export default function FeedPage({ overview, dataVersion, preset, offline, onOpenItem }) {
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [source, setSource] = useState('')
@@ -56,6 +58,7 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
 
@@ -74,6 +77,12 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
   }, [query])
 
   useEffect(() => {
+    // Filterwechsel leert die Liste sofort, damit keine alten Treffer stehen bleiben.
+    setItems([])
+    setTotal(0)
+  }, [source, category, state, severity, sort, debouncedQuery])
+
+  useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError('')
@@ -85,12 +94,13 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
         severity,
         q: debouncedQuery,
         sort,
-        limit: 500,
+        limit: PAGE_SIZE,
+        offset: 0,
       })
       .then((data) => {
         if (cancelled) return
         setItems(data.items || [])
-        setTotal(data.total || 0)
+        setTotal(Number(data.total) || 0)
       })
       .catch((err) => {
         if (cancelled) return
@@ -122,6 +132,36 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
     setSort('severity')
   }
 
+  const loadMore = async () => {
+    if (loading || loadingMore || offline || items.length >= total) return
+    setLoadingMore(true)
+    setError('')
+    try {
+      const data = await api.items({
+        source,
+        category,
+        state,
+        severity,
+        q: debouncedQuery,
+        sort,
+        limit: PAGE_SIZE,
+        offset: items.length,
+      })
+      setTotal(Number(data.total) || 0)
+      setItems((current) => {
+        const seen = new Set(current.map((entry) => entry.id))
+        const next = (data.items || []).filter((entry) => !seen.has(entry.id))
+        return [...current, ...next]
+      })
+    } catch (err) {
+      setError(err.message || 'Weitere Meldungen konnten nicht geladen werden.')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const remaining = Math.max(0, total - items.length)
+
   return (
     <div className="page-shell">
       <div className="section-head">
@@ -133,17 +173,23 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
             Live-Quellen – durchsuchbar und filterbar.
           </p>
         </div>
-        <div className="section-note">
-          {loading ? <><RefreshCw size={14} className="spin" /> lädt …</> : <>{items.length} von {total} Meldungen</>}
+        <div className="section-note" aria-live="polite">
+          {loading && items.length === 0 ? (
+            <><RefreshCw size={14} className="spin" aria-hidden="true" /> lädt …</>
+          ) : loading ? (
+            <><RefreshCw size={14} className="spin" aria-hidden="true" /> aktualisiert …</>
+          ) : (
+            <>{items.length} von {total} Meldungen</>
+          )}
         </div>
       </div>
 
       <div className="filter-card">
         <div className="filter-head">
-          <span className="filter-title"><Filter size={15} /> Filter</span>
+          <span className="filter-title"><Filter size={15} aria-hidden="true" /> Filter</span>
           {hasFilters && (
             <button type="button" className="text-button" onClick={resetFilters}>
-              <RotateCcw size={14} /> Zurücksetzen
+              <RotateCcw size={14} aria-hidden="true" /> Zurücksetzen
             </button>
           )}
         </div>
@@ -157,7 +203,6 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Titel, Region, Stichwort …"
-                aria-label="Meldungen durchsuchen"
               />
             </div>
           </label>
@@ -208,7 +253,7 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
       </div>
 
       {error && (
-        <div className="error-box">
+        <div className="error-box" role="alert">
           {error}{' '}
           <button type="button" className="text-button" onClick={() => setReloadToken((value) => value + 1)}>
             Erneut laden
@@ -234,19 +279,35 @@ export default function FeedPage({ overview, dataVersion, preset, onOpenItem }) 
 
       {items.length > 0 && (
         <>
-          <ul className="feed-list">
+          <ul className="feed-list" aria-busy={loading}>
             {items.map((item) => (
               <FeedRow key={item.id} item={item} onOpenItem={onOpenItem} />
             ))}
           </ul>
-          {total > items.length && (
-            <p className="list-note">
-              Angezeigt werden die wichtigsten {items.length} von {total} Meldungen. Grenze die
-              Filter ein, um weitere Treffer zu sehen.
-            </p>
+          {remaining > 0 && (
+            <div className="feed-more">
+              <p className="list-note">
+                Angezeigt: {items.length} von {total} Meldungen.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={loadMore}
+                disabled={loadingMore || loading || offline}
+              >
+                {loadingMore ? (
+                  <RefreshCw size={14} className="spin" aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={14} aria-hidden="true" />
+                )}
+                {loadingMore
+                  ? 'Weitere Meldungen werden geladen …'
+                  : `Weitere ${Math.min(PAGE_SIZE, remaining)} Meldungen laden`}
+              </button>
+            </div>
           )}
-          {items.length === 0 && !loading && (
-            <p className="list-note">Keine Treffer.</p>
+          {remaining === 0 && !loading && items.length > PAGE_SIZE && (
+            <p className="list-note">Alle {total} Meldungen geladen.</p>
           )}
         </>
       )}

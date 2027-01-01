@@ -211,19 +211,19 @@ export default function MapPage({ dataVersion, onOpenItem }) {
         </div>
       </div>
 
-      <div className="layer-bar" aria-label="Kartenlayer">
-        <span className="layer-title"><Layers size={15} /> Layer</span>
+      <div className="layer-bar" role="group" aria-label="Kartenlayer">
+        <span className="layer-title"><Layers size={15} aria-hidden="true" /> Layer</span>
         <button type="button" className={`layer-chip ${layers.verkehr ? 'active' : ''}`} onClick={() => toggleLayer('verkehr')} aria-pressed={layers.verkehr}>
-          <span className="legend-dot bad" /> Verkehr <strong>{counts.verkehr}</strong>
+          <span className="legend-dot bad" aria-hidden="true" /> Verkehr <strong>{counts.verkehr}</strong>
         </button>
         <button type="button" className={`layer-chip ${layers.baustellen ? 'active' : ''}`} onClick={() => toggleLayer('baustellen')} aria-pressed={layers.baustellen}>
-          <span className="legend-dot neutral" /> Baustellen <strong>{counts.baustellen}</strong>
+          <span className="legend-dot neutral" aria-hidden="true" /> Baustellen <strong>{counts.baustellen}</strong>
         </button>
         <button type="button" className={`layer-chip ${layers.pegel ? 'active' : ''}`} onClick={() => toggleLayer('pegel')} aria-pressed={layers.pegel}>
-          <span className="legend-dot blue" /> Pegel <strong>{counts.pegel}</strong>
+          <span className="legend-dot blue" aria-hidden="true" /> Pegel <strong>{counts.pegel}</strong>
         </button>
         <button type="button" className={`layer-chip ${layers.umwelt ? 'active' : ''}`} onClick={() => toggleLayer('umwelt')} aria-pressed={layers.umwelt}>
-          <span className="legend-dot green" /> Strahlenschutz <strong>{counts.umwelt}</strong>
+          <span className="legend-dot green" aria-hidden="true" /> Strahlenschutz <strong>{counts.umwelt}</strong>
         </button>
       </div>
 
@@ -237,7 +237,12 @@ export default function MapPage({ dataVersion, onOpenItem }) {
       )}
 
       <div className="map-shell">
-        <div ref={mapElRef} className="map-canvas" aria-label="Karte von Deutschland mit Messpunkten" />
+        <div
+          ref={mapElRef}
+          className="map-canvas"
+          role="region"
+          aria-label="Karte von Deutschland mit Messpunkten"
+        />
         {loading && items.length === 0 && (
           <div className="map-loading"><RefreshCw size={18} className="spin" /> Kartendaten werden geladen …</div>
         )}
@@ -263,25 +268,36 @@ export default function MapPage({ dataVersion, onOpenItem }) {
       <div className="section-head compact">
         <div>
           <span className="eyebrow">Fallback-Liste</span>
-          <h3>Aktuelle Punkte auf der Karte</h3>
+          <h3>Punkte auf der Karte (Auswahl)</h3>
+          <p className="section-sub">
+            {fallbackItems.length > 0
+              ? `${fallbackItems.length} von ${visibleItems.length} sichtbaren Punkten – alle Punkte erscheinen auf der Karte.`
+              : 'Keine Punkte mit den gewählten Layern.'}
+          </p>
         </div>
       </div>
       {fallbackItems.length === 0 ? (
-        <div className="empty-state">Keine Punkte im aktuellen Kartenausschnitt aktiv.</div>
+        <div className="empty-state">Keine Punkte mit den gewählten Layern.</div>
       ) : (
         <ul className="map-list">
-          {fallbackItems.map((item) => (
-            <li key={item.id}>
-              <button type="button" className="map-list-item" onClick={() => onOpenItem(item.id)}>
-                <SeverityBadge severity={item.severity} dot />
-                <span className="map-list-copy">
-                  <strong>{item.title}</strong>
-                  <span>{item.region} · {timeAgo(item.starts_at)} · {formatDateTime(item.starts_at)}</span>
-                </span>
-                <ChevronRight size={16} />
-              </button>
-            </li>
-          ))}
+          {fallbackItems.map((item) => {
+            const timestamp = item.starts_at || item.updated_at
+            return (
+              <li key={item.id}>
+                <button type="button" className="map-list-item" onClick={() => onOpenItem(item.id)}>
+                  <SeverityBadge severity={item.severity} dot />
+                  <span className="map-list-copy">
+                    <strong>{item.title}</strong>
+                    <span>
+                      {item.region || 'Deutschland'}
+                      {timestamp ? ` · ${timeAgo(timestamp)} · ${formatDateTime(timestamp)}` : ''}
+                    </span>
+                  </span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>

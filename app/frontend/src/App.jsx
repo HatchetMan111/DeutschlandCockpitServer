@@ -7,6 +7,7 @@ import {
   List,
   Map as MapIcon,
   RefreshCw,
+  WifiOff,
 } from 'lucide-react'
 import { api } from './api.js'
 import { timeAgo } from './format.js'
@@ -27,13 +28,17 @@ const ROUTES = [
   { id: 'keys', label: 'API-Keys', Icon: KeyRound },
 ]
 
-function routeFromHash() {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0]
-  return ROUTES.some((entry) => entry.id === raw) ? raw : 'lagebild'
+function routeFromLocation() {
+  const hashRoute = window.location.hash.replace(/^#\/?/, '').split('?')[0]
+  if (ROUTES.some((entry) => entry.id === hashRoute)) return hashRoute
+  // Direkte Pfad-Deep-Links wie /karte funktionieren auch offline über die gecachte Shell.
+  const pathRoute = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0]
+  if (ROUTES.some((entry) => entry.id === pathRoute)) return pathRoute
+  return 'lagebild'
 }
 
 export default function App() {
-  const [route, setRoute] = useState(routeFromHash)
+  const [route, setRoute] = useState(routeFromLocation)
   const [overview, setOverview] = useState(null)
   const [catalog, setCatalog] = useState(null)
   const [overviewLoading, setOverviewLoading] = useState(true)
@@ -42,24 +47,43 @@ export default function App() {
   const [sseState, setSseState] = useState('connecting')
   const [lastEventAt, setLastEventAt] = useState(null)
   const [dataVersion, setDataVersion] = useState(0)
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine !== false)
+  const [apiReachable, setApiReachable] = useState(true)
   const [selectedSourceId, setSelectedSourceId] = useState(null)
   const [selectedItemId, setSelectedItemId] = useState(null)
   const [feedPreset, setFeedPreset] = useState(null)
   const refreshTimer = useRef(null)
 
+  const offline = !browserOnline || !apiReachable
+
   useEffect(() => {
-    const onHash = () => setRoute(routeFromHash())
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    const onLocation = () => setRoute(routeFromLocation())
+    window.addEventListener('hashchange', onLocation)
+    window.addEventListener('popstate', onLocation)
+    return () => {
+      window.removeEventListener('hashchange', onLocation)
+      window.removeEventListener('popstate', onLocation)
+    }
   }, [])
+
+  const routeMeta = ROUTES.find((entry) => entry.id === route) || ROUTES[0]
+  useEffect(() => {
+    document.title = `${routeMeta.label} – Deutschland Cockpit`
+  }, [routeMeta.label])
 
   const loadOverview = useCallback(async () => {
     try {
       const data = await api.overview()
       setOverview(data)
+      setApiReachable(true)
       setGlobalError('')
     } catch (error) {
-      setGlobalError(error.message || 'API nicht erreichbar.')
+      if (error.network) {
+        setApiReachable(false)
+        setGlobalError('')
+      } else {
+        setGlobalError(error.message || 'Lagebild konnte nicht geladen werden.')
+      }
     } finally {
       setOverviewLoading(false)
     }
@@ -70,12 +94,23 @@ export default function App() {
     try {
       const data = await api.catalog()
       setCatalog(data)
+      setApiReachable(true)
     } catch (error) {
-      setGlobalError(error.message || 'Katalog nicht erreichbar.')
+      if (error.network) {
+        setApiReachable(false)
+      } else {
+        setGlobalError(error.message || 'Katalog konnte nicht geladen werden.')
+      }
     } finally {
       setCatalogLoading(false)
     }
   }, [])
+
+  const reloadAll = useCallback(() => {
+    loadOverview()
+    loadCatalog()
+    setDataVersion((value) => value + 1)
+  }, [loadOverview, loadCatalog])
 
   const scheduleRefresh = useCallback(() => {
     if (refreshTimer.current) clearTimeout(refreshTimer.current)
@@ -87,18 +122,47 @@ export default function App() {
   }, [loadOverview, loadCatalog])
 
   useEffect(() => {
+    const onReachable = () => setApiReachable(true)
+    const onUnreachable = () => setApiReachable(false)
+    const onOnline = () => {
+      setBrowserOnline(true)
+      setApiReachable(true)
+      reloadAll()
+    }
+    const onOffline = () => setBrowserOnline(false)
+    window.addEventListener('dc:api-reachable', onReachable)
+    window.addEventListener('dc:api-unreachable', onUnreachable)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('dc:api-reachable', onReachable)
+      window.removeEventListener('dc:api-unreachable', onUnreachable)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [reloadAll])
+
+  useEffect(() => {
     loadOverview()
     loadCatalog()
     const poll = window.setInterval(() => {
+      // Polling-Fallback hält neben dem Lagebild auch Meldungsstrom und Karte aktuell.
       loadOverview()
+      setDataVersion((value) => value + 1)
     }, 60000)
 
     let source = null
     try {
       source = new EventSource('/api/stream')
-      source.onopen = () => setSseState('live')
+      source.onopen = () => {
+        setSseState('live')
+        setApiReachable(true)
+      }
       source.onerror = () => setSseState('reconnecting')
-      source.addEventListener('hello', () => setSseState('live'))
+      source.addEventListener('hello', () => {
+        setSseState('live')
+        setApiReachable(true)
+      })
       source.addEventListener('source_updated', (event) => {
         setSseState('live')
         setLastEventAt(new Date())
@@ -154,12 +218,31 @@ export default function App() {
   const closeSource = useCallback(() => setSelectedSourceId(null), [])
   const closeItem = useCallback(() => setSelectedItemId(null), [])
 
-  const live = overview?.live || {}
-  const connectionLabel =
-    sseState === 'live' ? 'Live' : sseState === 'connecting' ? 'Verbinde …' : 'Polling'
+  const connectionLabel = offline
+    ? 'Offline'
+    : sseState === 'live'
+      ? 'Live'
+      : sseState === 'connecting'
+        ? 'Verbinde …'
+        : 'Polling'
+  const connectionTitle = offline
+    ? 'Keine Verbindung zum Server'
+    : lastEventAt
+      ? `Letztes Ereignis ${timeAgo(lastEventAt)}`
+      : 'Echtzeit-Verbindung'
 
   return (
     <div className="app">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+      >
+        Zum Inhalt springen
+      </a>
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="#/lagebild" aria-label="Deutschland Cockpit Startseite">
@@ -185,20 +268,38 @@ export default function App() {
             ))}
           </nav>
           <div className="topbar-right">
-            <span className={`connection-pill sse-${sseState}`} title={lastEventAt ? `Letztes Ereignis ${timeAgo(lastEventAt)}` : 'Echtzeit-Verbindung'}>
+            <span
+              className={`connection-pill sse-${offline ? 'offline' : sseState}`}
+              title={connectionTitle}
+              role="status"
+              aria-live="polite"
+            >
               <span className="connection-dot" aria-hidden="true" />
               {connectionLabel}
             </span>
           </div>
         </div>
+        {offline && (
+          <div className="offline-banner" role="status" aria-live="polite">
+            <WifiOff size={16} aria-hidden="true" />
+            <span>
+              <strong>Offline:</strong> Keine Verbindung zum Server. Live-Daten brauchen eine
+              Verbindung
+              {overview ? ' – angezeigte Daten können veraltet sein.' : '.'}
+            </span>
+            <button type="button" className="offline-retry" onClick={reloadAll}>
+              <RefreshCw size={14} aria-hidden="true" /> Erneut versuchen
+            </button>
+          </div>
+        )}
       </header>
 
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         {globalError && (
-          <div className="global-error page-shell">
+          <div className="global-error page-shell" role="alert">
             <span>{globalError}</span>
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => { loadOverview(); loadCatalog() }}>
-              <RefreshCw size={14} /> Erneut laden
+            <button type="button" className="btn btn-small btn-ghost" onClick={reloadAll}>
+              <RefreshCw size={14} aria-hidden="true" /> Erneut laden
             </button>
           </div>
         )}
@@ -207,6 +308,9 @@ export default function App() {
           <Overview
             overview={overview}
             loading={overviewLoading}
+            error={globalError}
+            offline={offline}
+            onRetry={reloadAll}
             onOpenSource={openSource}
             onOpenFeed={openFeed}
             onOpenItem={openItem}
@@ -218,6 +322,7 @@ export default function App() {
             overview={overview}
             dataVersion={dataVersion}
             preset={feedPreset}
+            offline={offline}
             onOpenItem={openItem}
           />
         )}
@@ -225,12 +330,23 @@ export default function App() {
           <CatalogPage
             catalog={catalog}
             loading={catalogLoading}
+            error={globalError}
+            offline={offline}
+            onRetry={reloadAll}
             onOpenSource={openSource}
             onOpenFeed={openFeed}
           />
         )}
         {route === 'quellen' && (
-          <SourcesPage overview={overview} onReload={loadOverview} onOpenSource={openSource} />
+          <SourcesPage
+            overview={overview}
+            loading={overviewLoading}
+            error={globalError}
+            offline={offline}
+            onReload={loadOverview}
+            onRetry={reloadAll}
+            onOpenSource={openSource}
+          />
         )}
         {route === 'keys' && (
           <KeysPage
@@ -259,7 +375,8 @@ export default function App() {
             aria-current={route === id ? 'page' : undefined}
           >
             <Icon size={20} aria-hidden="true" />
-            <span>{label === 'Datenkatalog' ? 'Katalog' : label}</span>          </a>
+            <span>{label === 'Datenkatalog' ? 'Katalog' : label}</span>
+          </a>
         ))}
       </nav>
 

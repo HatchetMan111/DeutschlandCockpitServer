@@ -7,7 +7,7 @@
   --surface-tint: #eef4f6;
   --ink: #14212b;
   --ink-soft: #34434e;
-  --muted: #64727c;
+  --muted: #56636d;
   --line: #dedad0;
   --line-strong: #cbc5b7;
   --navy: #0d1b26;
@@ -2369,6 +2369,20 @@ code {
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 1100px) {
+  .topbar-inner {
+    padding-left: 18px;
+    padding-right: 18px;
+    gap: 14px;
+  }
+  .topbar-right {
+    margin-left: 0;
+  }
+  .desktop-nav {
+    gap: 2px;
+  }
+  .desktop-nav a {
+    padding: 8px 10px;
+  }
   .signal-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2391,7 +2405,7 @@ code {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   .desktop-nav {
     display: none;
   }
@@ -2968,7 +2982,7 @@ code {
   flex-shrink: 0;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   .key-field {
     min-width: 100%;
   }
@@ -3016,5 +3030,185 @@ code {
 @media (max-width: 640px) {
   .headline-list.expanded {
     max-height: 360px;
+  }
+}
+
+/* ── Verbindung, Barrierefreiheit & mobile Touch-Ziele ──────────────────── */
+.skip-link {
+  position: fixed;
+  top: -80px;
+  left: 12px;
+  z-index: 2000;
+  background: var(--surface);
+  color: var(--navy);
+  padding: 9px 13px;
+  border-radius: 9px;
+  border: 2px solid var(--accent);
+  font-weight: 650;
+  font-size: 13px;
+  box-shadow: var(--shadow);
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: calc(10px + env(safe-area-inset-top));
+}
+
+.topbar {
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.topbar :focus-visible {
+  outline-color: #e0a62b;
+}
+
+.main:focus {
+  outline: none;
+}
+
+.offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 24px;
+  background: #6b2f0f;
+  color: #ffeedd;
+  font-size: 12.5px;
+  line-height: 1.4;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.offline-banner svg {
+  flex-shrink: 0;
+}
+
+.offline-banner strong {
+  color: #fff;
+}
+
+.offline-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.13);
+  color: #fff;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.offline-retry:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.connection-pill.sse-offline {
+  color: #ffd7d2;
+}
+
+.connection-pill.sse-offline .connection-dot {
+  background: #ef6a5c;
+  box-shadow: 0 0 0 3px rgba(239, 106, 92, 0.2);
+}
+
+.icon-button {
+  width: 40px;
+  height: 40px;
+}
+
+.btn-danger {
+  background: #932c22;
+  border-color: #932c22;
+  color: #fff;
+}
+
+.btn-danger:hover {
+  background: #7a241c;
+  border-color: #7a241c;
+}
+
+.key-limit {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.key-remove-row {
+  display: flex;
+}
+
+.key-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid #efc3bd;
+  background: var(--red-soft);
+  color: #7d261e;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+.feed-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.map-popup-button {
+  min-height: 36px;
+}
+
+.drawer-head {
+  padding-top: calc(18px + env(safe-area-inset-top));
+}
+
+@media (max-width: 1000px) {
+  .main {
+    padding-left: calc(14px + env(safe-area-inset-left));
+    padding-right: calc(14px + env(safe-area-inset-right));
+  }
+  .bottom-nav {
+    padding-left: calc(4px + env(safe-area-inset-left));
+    padding-right: calc(4px + env(safe-area-inset-right));
+  }
+  .drawer-head {
+    padding-top: calc(14px + env(safe-area-inset-top));
+  }
+  .text-button {
+    min-height: 40px;
+  }
+  .btn-small {
+    min-height: 40px;
+    padding: 0 11px;
+  }
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  .kind-chip,
+  .layer-chip {
+    min-height: 40px;
+  }
+  .catalog-links a {
+    min-height: 40px;
+    padding: 4px 2px;
+  }
+  .map-popup-button {
+    min-height: 40px;
+    padding: 7px 11px;
+  }
+  .offline-banner {
+    padding: 8px 14px;
+    justify-content: flex-start;
   }
 }

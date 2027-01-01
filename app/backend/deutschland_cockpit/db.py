@@ -107,6 +107,11 @@ def _loads(value: Any, default: Any) -> Any:
         return default
 
 
+def _escape_like(value: str) -> str:
+    """Maskiert LIKE-Wildcards, damit Suchbegriffe wörtlich gesucht werden."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class Database:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
@@ -404,8 +409,9 @@ class Database:
             clauses.append("category = ?")
             params.append(category)
         if state:
-            clauses.append("(region = ? OR region LIKE ?)")
-            params.extend([state, f"%{state}%"])
+            escaped_state = _escape_like(state)
+            clauses.append("(region = ? OR region LIKE ? ESCAPE '\\')")
+            params.extend([state, f"%{escaped_state}%"])
         if severity:
             clauses.append("severity = ?")
             params.append(severity)
@@ -416,8 +422,13 @@ class Database:
             clauses.append("routine = ?")
             params.append(1 if routine else 0)
         if q:
-            clauses.append("(title LIKE ? COLLATE NOCASE OR summary LIKE ? COLLATE NOCASE OR region LIKE ? COLLATE NOCASE OR source_id LIKE ? COLLATE NOCASE)")
-            like = f"%{q}%"
+            clauses.append(
+                "(title COLLATE NOCASE LIKE ? ESCAPE '\\' "
+                "OR summary COLLATE NOCASE LIKE ? ESCAPE '\\' "
+                "OR region COLLATE NOCASE LIKE ? ESCAPE '\\' "
+                "OR source_id COLLATE NOCASE LIKE ? ESCAPE '\\')"
+            )
+            like = f"%{_escape_like(q)}%"
             params.extend([like, like, like, like])
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         return where, params

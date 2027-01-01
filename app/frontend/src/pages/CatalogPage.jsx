@@ -98,7 +98,15 @@ function CatalogCard({ source, onOpenSource, onOpenFeed }) {
   )
 }
 
-export default function CatalogPage({ catalog, loading, onOpenSource, onOpenFeed }) {
+export default function CatalogPage({
+  catalog,
+  loading,
+  error,
+  offline,
+  onRetry,
+  onOpenSource,
+  onOpenFeed,
+}) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('')
   const [category, setCategory] = useState('')
@@ -141,76 +149,93 @@ export default function CatalogPage({ catalog, loading, onOpenSource, onOpenFeed
           </p>
         </div>
         <div className="section-note">
-          {filtered.length} von {counts.total || sources.length} Quellen
+          {catalog ? `${filtered.length} von ${counts.total || sources.length} Quellen` : 'Katalog wird geladen'}
         </div>
       </div>
 
-      <div className="catalog-summary">
-        <button type="button" className={`kind-chip ${kind === '' ? 'active' : ''}`} onClick={() => setKind('')}>
-          Alle <strong>{counts.total ?? sources.length}</strong>
-        </button>
-        {KIND_ORDER.map((entry) => (
-          <button
-            key={entry}
-            type="button"
-            className={`kind-chip kind-chip-${entry} ${kind === entry ? 'active' : ''}`}
-            onClick={() => setKind(kind === entry ? '' : entry)}
-          >
-            {KIND_LABELS[entry]} <strong>{counts[entry] ?? 0}</strong>
-          </button>
-        ))}
-        <a className="kind-chip key-chip" href="#/keys">
-          <KeyRound size={14} aria-hidden="true" /> API-Keys <strong>{configuredKeys}/{keySources.length}</strong>
-        </a>
-      </div>
-
-      <div className="filter-card">
-        <div className="filter-head">
-          <span className="filter-title"><Database size={15} /> Katalog durchsuchen</span>
-          {hasFilters && (
-            <button type="button" className="text-button" onClick={reset}>
-              <RotateCcw size={14} /> Zurücksetzen
+      {catalog && (
+        <>
+          <div className="catalog-summary">
+            <button type="button" className={`kind-chip ${kind === '' ? 'active' : ''}`} onClick={() => setKind('')}>
+              Alle <strong>{counts.total ?? sources.length}</strong>
             </button>
-          )}
-        </div>
-        <div className="filter-grid catalog-filter-grid">
-          <label className="filter-field filter-search">
-            <span>Suche</span>
-            <div className="input-with-icon">
-              <Search size={16} aria-hidden="true" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Quelle, Herausgeber, Stichwort …"
-                aria-label="Katalog durchsuchen"
-              />
+            {KIND_ORDER.map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                className={`kind-chip kind-chip-${entry} ${kind === entry ? 'active' : ''}`}
+                onClick={() => setKind(kind === entry ? '' : entry)}
+              >
+                {KIND_LABELS[entry]} <strong>{counts[entry] ?? 0}</strong>
+              </button>
+            ))}
+            <a className="kind-chip key-chip" href="#/keys">
+              <KeyRound size={14} aria-hidden="true" /> API-Keys <strong>{configuredKeys}/{keySources.length}</strong>
+            </a>
+          </div>
+
+          <div className="filter-card">
+            <div className="filter-head">
+              <span className="filter-title"><Database size={15} aria-hidden="true" /> Katalog durchsuchen</span>
+              {hasFilters && (
+                <button type="button" className="text-button" onClick={reset}>
+                  <RotateCcw size={14} aria-hidden="true" /> Zurücksetzen
+                </button>
+              )}
             </div>
-          </label>
-          <label className="filter-field">
-            <span>Kategorie</span>
-            <select value={category} onChange={(event) => setCategory(event.target.value)}>
-              <option value="">Alle Kategorien</option>
-              {categories.map((entry) => (
-                <option key={entry} value={entry}>{CATEGORY_LABELS[entry] || entry}</option>
-              ))}
-            </select>
-          </label>
-          <label className="filter-field">
-            <span>Typ</span>
-            <select value={kind} onChange={(event) => setKind(event.target.value)}>
-              <option value="">Alle Typen</option>
-              {KIND_ORDER.map((entry) => (
-                <option key={entry} value={entry}>{KIND_LABELS[entry]}</option>
-              ))}
-            </select>
-          </label>
+            <div className="filter-grid catalog-filter-grid">
+              <label className="filter-field filter-search">
+                <span>Suche</span>
+                <div className="input-with-icon">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Quelle, Herausgeber, Stichwort …"
+                  />
+                </div>
+              </label>
+              <label className="filter-field">
+                <span>Kategorie</span>
+                <select value={category} onChange={(event) => setCategory(event.target.value)}>
+                  <option value="">Alle Kategorien</option>
+                  {categories.map((entry) => (
+                    <option key={entry} value={entry}>{CATEGORY_LABELS[entry] || entry}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="filter-field">
+                <span>Typ</span>
+                <select value={kind} onChange={(event) => setKind(event.target.value)}>
+                  <option value="">Alle Typen</option>
+                  {KIND_ORDER.map((entry) => (
+                    <option key={entry} value={entry}>{KIND_LABELS[entry]}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+        </>
+      )}
+
+      {loading && !catalog && <div className="loading-block">Katalog wird geladen …</div>}
+
+      {!loading && !catalog && (
+        <div className="empty-state">
+          <strong>{offline ? 'Keine Verbindung zum Server.' : 'Katalog konnte nicht geladen werden.'}</strong>
+          <span>
+            {offline
+              ? 'Die Quellenliste braucht eine Verbindung zum Server.'
+              : error || 'Bitte erneut versuchen.'}
+          </span>
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            <RotateCcw size={14} aria-hidden="true" /> Erneut laden
+          </button>
         </div>
-      </div>
+      )}
 
-      {loading && sources.length === 0 && <div className="loading-block">Katalog wird geladen …</div>}
-
-      {!loading && filtered.length === 0 && (
+      {catalog && !loading && filtered.length === 0 && (
         <div className="empty-state">
           <strong>Keine Quellen für diese Auswahl.</strong>
           <span>Passe Suche oder Filter an.</span>
@@ -218,16 +243,18 @@ export default function CatalogPage({ catalog, loading, onOpenSource, onOpenFeed
         </div>
       )}
 
-      <section className="catalog-grid">
-        {filtered.map((source) => (
-          <CatalogCard
-            key={source.id}
-            source={source}
-            onOpenSource={onOpenSource}
-            onOpenFeed={onOpenFeed}
-          />
-        ))}
-      </section>
+      {catalog && (
+        <section className="catalog-grid">
+          {filtered.map((source) => (
+            <CatalogCard
+              key={source.id}
+              source={source}
+              onOpenSource={onOpenSource}
+              onOpenFeed={onOpenFeed}
+            />
+          ))}
+        </section>
+      )}
 
       <p className="page-footnote">
         Der Katalog beschreibt die Quellen; Lizenzen und Nutzungsbedingungen der Daten liegen beim

@@ -21,9 +21,11 @@ export default function KeysPage({ onChanged }) {
   const [drafts, setDrafts] = useState({})
   const [visible, setVisible] = useState({})
   const [busy, setBusy] = useState({})
+  const [confirming, setConfirming] = useState({})
   const [messages, setMessages] = useState({})
 
   const load = useCallback(async () => {
+    setLoading(true)
     try {
       const payload = await api.keys()
       setData(payload)
@@ -46,55 +48,54 @@ export default function KeysPage({ onChanged }) {
     [keys],
   )
 
+  const updateMessage = (sourceId, message) =>
+    setMessages((current) => ({ ...current, [sourceId]: message }))
+
   const save = async (event, entry) => {
     event.preventDefault()
     const value = (drafts[entry.id] || '').trim()
     if (!value) {
-      setMessages((current) => ({
-        ...current,
-        [entry.id]: { type: 'error', text: 'Bitte einen API-Key eingeben.' },
-      }))
+      updateMessage(entry.id, { type: 'error', text: 'Bitte einen API-Key eingeben.' })
+      return
+    }
+    if (value.length < 4) {
+      updateMessage(entry.id, { type: 'error', text: 'Der API-Key muss mindestens 4 Zeichen lang sein.' })
       return
     }
     setBusy((current) => ({ ...current, [entry.id]: true }))
-    setMessages((current) => ({ ...current, [entry.id]: null }))
+    updateMessage(entry.id, null)
     try {
       const result = await api.setKey(entry.id, value)
       setDrafts((current) => ({ ...current, [entry.id]: '' }))
       setVisible((current) => ({ ...current, [entry.id]: false }))
-      setMessages((current) => ({
-        ...current,
-        [entry.id]: { type: 'ok', text: `API-Key gespeichert (${result.masked}).` },
-      }))
+      updateMessage(entry.id, { type: 'ok', text: `API-Key gespeichert (${result.masked}).` })
       await load()
       await onChanged?.()
     } catch (err) {
-      setMessages((current) => ({
-        ...current,
-        [entry.id]: { type: 'error', text: err.message || 'API-Key konnte nicht gespeichert werden.' },
-      }))
+      updateMessage(entry.id, {
+        type: 'error',
+        text: err.message || 'API-Key konnte nicht gespeichert werden.',
+      })
     } finally {
       setBusy((current) => ({ ...current, [entry.id]: false }))
     }
   }
 
   const remove = async (entry) => {
-    if (!window.confirm(`API-Key für „${entry.name}“ wirklich entfernen?`)) return
     setBusy((current) => ({ ...current, [entry.id]: true }))
-    setMessages((current) => ({ ...current, [entry.id]: null }))
+    updateMessage(entry.id, null)
     try {
       await api.deleteKey(entry.id)
-      setMessages((current) => ({
-        ...current,
-        [entry.id]: { type: 'ok', text: 'API-Key entfernt.' },
-      }))
+      setConfirming((current) => ({ ...current, [entry.id]: false }))
+      updateMessage(entry.id, { type: 'ok', text: 'API-Key entfernt.' })
       await load()
       await onChanged?.()
     } catch (err) {
-      setMessages((current) => ({
-        ...current,
-        [entry.id]: { type: 'error', text: err.message || 'API-Key konnte nicht entfernt werden.' },
-      }))
+      setConfirming((current) => ({ ...current, [entry.id]: false }))
+      updateMessage(entry.id, {
+        type: 'error',
+        text: err.message || 'API-Key konnte nicht entfernt werden.',
+      })
     } finally {
       setBusy((current) => ({ ...current, [entry.id]: false }))
     }
@@ -112,7 +113,7 @@ export default function KeysPage({ onChanged }) {
           </p>
         </div>
         <div className="section-note">
-          <KeyRound size={14} /> {counts.configured} von {counts.total} hinterlegt
+          <KeyRound size={14} aria-hidden="true" /> {counts.configured} von {counts.total} hinterlegt
         </div>
       </div>
 
@@ -130,7 +131,7 @@ export default function KeysPage({ onChanged }) {
 
       {loading && keys.length === 0 && <div className="loading-block">API-Keys werden geladen …</div>}
       {error && (
-        <div className="error-box">
+        <div className="error-box" role="alert">
           {error}{' '}
           <button type="button" className="text-button" onClick={load}>Erneut laden</button>
         </div>
@@ -147,6 +148,7 @@ export default function KeysPage({ onChanged }) {
           const isBusy = Boolean(busy[entry.id])
           const message = messages[entry.id]
           const isVisible = Boolean(visible[entry.id])
+          const isConfirming = Boolean(confirming[entry.id])
           const draft = drafts[entry.id] || ''
           return (
             <article className="key-card" key={entry.id}>
@@ -159,7 +161,11 @@ export default function KeysPage({ onChanged }) {
                   <span>{entry.publisher || 'Herausgeber unbekannt'}</span>
                 </div>
                 <span className={`badge key-state ${entry.configured ? 'configured' : 'missing'}`}>
-                  {entry.configured ? <CheckCircle2 size={13} /> : <KeyRound size={13} />}
+                  {entry.configured ? (
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                  ) : (
+                    <KeyRound size={13} aria-hidden="true" />
+                  )}
                   {entry.configured ? 'Hinterlegt' : 'Nicht hinterlegt'}
                 </span>
               </header>
@@ -190,7 +196,8 @@ export default function KeysPage({ onChanged }) {
                       autoComplete="new-password"
                       autoCapitalize="off"
                       spellCheck={false}
-                      aria-label={`${entry.key_label} für ${entry.name}`}
+                      minLength={4}
+                      maxLength={2048}
                       disabled={isBusy}
                     />
                     <button
@@ -199,12 +206,13 @@ export default function KeysPage({ onChanged }) {
                       onClick={() =>
                         setVisible((current) => ({ ...current, [entry.id]: !current[entry.id] }))
                       }
-                      aria-label={isVisible ? 'API-Key-Eingabe verbergen' : 'API-Key-Eingabe anzeigen'}
+                      aria-label={`${isVisible ? 'Eingabe verbergen' : 'Eingabe anzeigen'} für ${entry.name}`}
                       aria-pressed={isVisible}
                     >
-                      {isVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {isVisible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                     </button>
                   </div>
+                  <small className="key-limit">Mindestens 4 Zeichen; Leerzeichen am Rand werden entfernt.</small>
                 </label>
                 <div className="key-actions">
                   <button
@@ -212,36 +220,77 @@ export default function KeysPage({ onChanged }) {
                     className="btn btn-small btn-primary"
                     disabled={isBusy || !draft.trim()}
                   >
-                    <Save size={14} />
+                    <Save size={14} aria-hidden="true" />
                     {isBusy ? 'Speichert …' : entry.configured ? 'Key ersetzen' : 'Key speichern'}
                   </button>
-                  {entry.configured && (
-                    <button
-                      type="button"
-                      className="btn btn-small btn-ghost key-remove"
-                      onClick={() => remove(entry)}
-                      disabled={isBusy}
-                    >
-                      <Trash2 size={14} /> Entfernen
-                    </button>
-                  )}
                 </div>
               </form>
 
+              {entry.configured && !isConfirming && (
+                <div className="key-remove-row">
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost key-remove"
+                    onClick={() => {
+                      updateMessage(entry.id, null)
+                      setConfirming((current) => ({ ...current, [entry.id]: true }))
+                    }}
+                    disabled={isBusy}
+                  >
+                    <Trash2 size={14} aria-hidden="true" /> Key entfernen
+                  </button>
+                </div>
+              )}
+
+              {isConfirming && (
+                <div className="key-confirm" role="group" aria-label={`API-Key für ${entry.name} entfernen`}>
+                  <span>
+                    Key für „{entry.name}“ endgültig entfernen? Die Quelle verliert ihren Zugang.
+                  </span>
+                  <div className="key-actions">
+                    <button
+                      type="button"
+                      className="btn btn-small btn-danger"
+                      onClick={() => remove(entry)}
+                      disabled={isBusy}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      {isBusy ? 'Entfernt …' : 'Endgültig entfernen'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost"
+                      onClick={() => setConfirming((current) => ({ ...current, [entry.id]: false }))}
+                      disabled={isBusy}
+                      autoFocus
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <p className="key-help">{entry.key_help}</p>
 
-              {message && <div className={`inline-message ${message.type}`}>{message.text}</div>}
+              {message && (
+                <div
+                  className={`inline-message ${message.type}`}
+                  role={message.type === 'error' ? 'alert' : 'status'}
+                >
+                  {message.text}
+                </div>
+              )}
 
               <footer className="key-card-foot">
                 <div className="catalog-links">
                   {entry.docs_url && (
                     <a href={entry.docs_url} target="_blank" rel="noreferrer">
-                      <BookOpen size={14} /> Doku
+                      <BookOpen size={14} aria-hidden="true" /> Doku
                     </a>
                   )}
                   {entry.upstream_url && (
                     <a href={entry.upstream_url} target="_blank" rel="noreferrer">
-                      <ExternalLink size={14} /> Anbieter
+                      <ExternalLink size={14} aria-hidden="true" /> Anbieter
                     </a>
                   )}
                 </div>

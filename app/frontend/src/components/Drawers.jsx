@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   CalendarDays,
@@ -31,35 +31,71 @@ import { sourceMeta } from '../sourceMeta.js'
 import { SeverityBadge, StatusBadge } from './Badges.jsx'
 import { HistogramBars, MixBar, SparkChart } from './Charts.jsx'
 
-function useDrawerLifecycle(open, onClose) {
+function DrawerShell({ open, onClose, title, kicker, children, footer }) {
+  const titleId = useId()
+  const dialogRef = useRef(null)
+  const closeRef = useRef(null)
+  const previousFocus = useRef(null)
+
   useEffect(() => {
     if (!open) return undefined
+    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const focusTimer = window.setTimeout(() => closeRef.current?.focus(), 0)
     const onKey = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        onClose()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const root = dialogRef.current
+      if (!root) return
+      const focusable = Array.from(
+        root.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null || element === document.activeElement)
+      if (!focusable.length) {
+        event.preventDefault()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     window.addEventListener('keydown', onKey)
-    const previous = document.body.style.overflow
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
+      window.clearTimeout(focusTimer)
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = previous
+      document.body.style.overflow = previousOverflow
+      previousFocus.current?.focus?.()
     }
   }, [open, onClose])
-}
 
-function DrawerShell({ open, onClose, title, kicker, children, footer }) {
-  useDrawerLifecycle(open, onClose)
   if (!open) return null
   return (
     <div className="drawer-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label={title}>
+      <aside
+        ref={dialogRef}
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <header className="drawer-head">
           <div>
             {kicker && <span className="drawer-kicker">{kicker}</span>}
-            <h2>{title}</h2>
+            <h2 id={titleId}>{title}</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Schließen">
-            <X size={20} />
+          <button ref={closeRef} type="button" className="icon-button" onClick={onClose} aria-label="Schließen">
+            <X size={20} aria-hidden="true" />
           </button>
         </header>
         <div className="drawer-body">{children}</div>
@@ -158,6 +194,7 @@ export function SourceDrawer({ sourceId, onClose, onOpenFeed }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
     if (!sourceId) return undefined
@@ -179,7 +216,7 @@ export function SourceDrawer({ sourceId, onClose, onOpenFeed }) {
     return () => {
       cancelled = true
     }
-  }, [sourceId])
+  }, [sourceId, reloadToken])
 
   const source = data?.source
   const status = data?.status
@@ -218,7 +255,14 @@ export function SourceDrawer({ sourceId, onClose, onOpenFeed }) {
       }
     >
       {loading && <div className="loading-block">Quelle wird geladen …</div>}
-      {error && <div className="error-box">{error}</div>}
+      {error && (
+        <div className="error-box" role="alert">
+          {error}{' '}
+          <button type="button" className="text-button" onClick={() => setReloadToken((value) => value + 1)}>
+            Erneut versuchen
+          </button>
+        </div>
+      )}
       {data && source && (
         <>
           <div className="drawer-source-head">
@@ -317,6 +361,7 @@ export function ItemDrawer({ itemId, onClose, onOpenSource }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
     if (!itemId) return undefined
@@ -338,7 +383,7 @@ export function ItemDrawer({ itemId, onClose, onOpenSource }) {
     return () => {
       cancelled = true
     }
-  }, [itemId])
+  }, [itemId, reloadToken])
 
   const item = data?.item
   const source = data?.source
@@ -376,7 +421,14 @@ export function ItemDrawer({ itemId, onClose, onOpenSource }) {
       }
     >
       {loading && <div className="loading-block">Meldung wird geladen …</div>}
-      {error && <div className="error-box">{error}</div>}
+      {error && (
+        <div className="error-box" role="alert">
+          {error}{' '}
+          <button type="button" className="text-button" onClick={() => setReloadToken((value) => value + 1)}>
+            Erneut versuchen
+          </button>
+        </div>
+      )}
       {data && item && (
         <>
           <div className="item-drawer-top">

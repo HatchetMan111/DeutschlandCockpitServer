@@ -52,6 +52,14 @@ def test_api_keys_crud_catalog_and_permissions(settings, catalog):
         assert blocked.status_code == 403
         assert secret not in blocked.text
 
+        blocked_fetch = client.put(
+            "/api/keys/destatis",
+            json={"value": secret},
+            headers={"Sec-Fetch-Site": "cross-site"},
+        )
+        assert blocked_fetch.status_code == 403
+        assert secret not in blocked_fetch.text
+
         saved = client.put(
             "/api/keys/destatis",
             json={"value": f"  {secret}  "},

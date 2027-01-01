@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 
 
 def _bool_env(name: str, default: bool) -> bool:

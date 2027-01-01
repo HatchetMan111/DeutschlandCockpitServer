@@ -113,6 +113,7 @@ function HeadlineList({ items, sourceId, totalCount, onOpenItem, emptyText = 'Ke
               className="text-button headline-more"
               onClick={() => load(extraItems === null ? 0 : displayed.length)}
               disabled={loading}
+              aria-expanded={extraItems !== null}
             >
               {loading ? <RefreshCw size={14} className="spin" /> : <ChevronDown size={14} />}
               {loading
@@ -401,7 +402,7 @@ function SourceCard({ source, onOpenSource, onOpenFeed, onOpenItem }) {
 function SignalCard({ icon: Icon, label, value, hint, tone, onClick }) {
   return (
     <button type="button" className={`signal-card tone-${tone}`} onClick={onClick}>
-      <span className="signal-icon"><Icon size={18} /></span>
+      <span className="signal-icon" aria-hidden="true"><Icon size={18} /></span>
       <span className="signal-copy">
         <span className="signal-label">{label}</span>
         <strong>{value}</strong>
@@ -412,11 +413,37 @@ function SignalCard({ icon: Icon, label, value, hint, tone, onClick }) {
   )
 }
 
-export default function Overview({ overview, loading, onOpenSource, onOpenFeed, onOpenItem }) {
+export default function Overview({
+  overview,
+  loading,
+  error,
+  offline,
+  onRetry,
+  onOpenSource,
+  onOpenFeed,
+  onOpenItem,
+}) {
   if (!overview) {
+    if (loading && !error && !offline) {
+      return (
+        <div className="page-shell">
+          <div className="loading-block large">Lagebild wird geladen …</div>
+        </div>
+      )
+    }
     return (
       <div className="page-shell">
-        <div className="loading-block large">Lagebild wird geladen …</div>
+        <div className="empty-state">
+          <strong>{offline ? 'Keine Verbindung zum Server.' : 'Lagebild konnte nicht geladen werden.'}</strong>
+          <span>
+            {offline
+              ? 'Live-Daten brauchen eine Verbindung zum Server. Die Oberfläche lädt automatisch neu, sobald er wieder erreichbar ist.'
+              : error || 'Bitte erneut versuchen.'}
+          </span>
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            <RefreshCw size={14} aria-hidden="true" /> Erneut laden
+          </button>
+        </div>
       </div>
     )
   }

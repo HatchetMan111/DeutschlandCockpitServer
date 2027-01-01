@@ -11,14 +11,39 @@ import {
 import { sourceMeta } from '../sourceMeta.js'
 import { StatusBadge } from '../components/Badges.jsx'
 
-export default function SourcesPage({ overview, onReload, onOpenSource }) {
+export default function SourcesPage({
+  overview,
+  loading,
+  error,
+  offline,
+  onReload,
+  onRetry,
+  onOpenSource,
+}) {
   const [busy, setBusy] = useState({})
   const [messages, setMessages] = useState({})
 
   if (!overview) {
+    if (loading && !error && !offline) {
+      return (
+        <div className="page-shell">
+          <div className="loading-block large">Quellenstatus wird geladen …</div>
+        </div>
+      )
+    }
     return (
       <div className="page-shell">
-        <div className="loading-block large">Quellenstatus wird geladen …</div>
+        <div className="empty-state">
+          <strong>{offline ? 'Keine Verbindung zum Server.' : 'Quellenstatus konnte nicht geladen werden.'}</strong>
+          <span>
+            {offline
+              ? 'Der Quellenstatus braucht eine Verbindung zum Server.'
+              : error || 'Bitte erneut versuchen.'}
+          </span>
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            <RefreshCw size={14} aria-hidden="true" /> Erneut laden
+          </button>
+        </div>
       </div>
     )
   }
@@ -171,7 +196,8 @@ export default function SourcesPage({ overview, onReload, onOpenSource }) {
                     type="button"
                     className="btn btn-small btn-primary"
                     onClick={() => refresh(source.id)}
-                    disabled={isBusy}
+                    disabled={isBusy || offline}
+                    title={offline ? 'Keine Verbindung zum Server' : 'Quelle sofort aktualisieren'}
                   >
                     <RefreshCw size={14} className={isBusy ? 'spin' : ''} />
                     {isBusy ? 'Aktualisiert …' : 'Jetzt aktualisieren'}

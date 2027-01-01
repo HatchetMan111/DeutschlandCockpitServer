@@ -104,6 +104,14 @@ case "$cmd" in
     echo "$id running - $hostname" >> "$STATE/list.txt"
     printf '%s\n' "$rootfs" > "$STATE/$id.rootfs"
     ;;
+  set)
+    id="${1:-}"; shift || true
+    prev=""
+    for a in "$@"; do
+      if [[ "$prev" == "--onboot" ]]; then echo "$a" > "$STATE/$id.onboot"; fi
+      prev="$a"
+    done
+    ;;
   start)
     id="${1:-}"
     echo "running" > "$STATE/$id.status"
@@ -119,7 +127,8 @@ case "$cmd" in
     if [[ -f "$STATE/destroy_fail" ]]; then exit 1; fi
     sed -i "/^$id /d" "$STATE/list.txt" 2>/dev/null || true
     rm -f "$STATE/$id.status" "$STATE/$id.ip" "$STATE/$id.service-active" \
-          "$STATE/$id.env" "$STATE/$id.version" "$STATE/$id.rootfs" "$STATE/$id.static"
+          "$STATE/$id.env" "$STATE/$id.version" "$STATE/$id.rootfs" "$STATE/$id.static" \
+          "$STATE/$id.onboot"
     ;;
   push)
     src="${2:-}"; dst="${3:-}"
@@ -132,7 +141,8 @@ case "$cmd" in
     if [[ -z "$line" ]]; then exit 255; fi
     name=$(awk -v id="$id" '$1==id {print $NF; exit}' "$STATE/list.txt")
     echo "hostname: $name"
-    echo "rootfs: local-lvm:8"
+    echo "rootfs: $(cat "$STATE/$id.rootfs" 2>/dev/null || echo 'local-lvm:8')"
+    if [[ -f "$STATE/$id.onboot" ]]; then echo "onboot: $(cat "$STATE/$id.onboot")"; fi
     ;;
   exec)
     id="${1:-}"; shift || true
@@ -311,13 +321,21 @@ for a in "$@"; do
 done
 if [[ "${1:-}" == "status" ]]; then
   if [[ "$content" == "vztmpl" ]]; then
-    echo "Name             Type     Status           Total            Used       Available        %"
-    echo "local dir active 100 10 90 10%"
+    echo "Name             Type     Status     Total (KiB)      Used (KiB) Available (KiB)        %"
+    echo "local dir active 104857600 52428800 52428800 50.00%"
   else
-    echo "Name             Type     Status           Total            Used       Available        %"
+    echo "Name             Type     Status     Total (KiB)      Used (KiB) Available (KiB)        %"
     if [[ -f "$STATE/storage.txt" ]]; then
-      while read -r n t _rest; do
-        [[ -n "$n" ]] && echo "$n $t active 100 10 90 10%"
+      while read -r n t total used avail _rest; do
+        [[ -n "$n" ]] || continue
+        if [[ -z "${avail:-}" ]]; then
+          if [[ "$n" == "local-lvm" || "$t" == "lvmthin" || "$t" == "zfspool" || "$t" == "btrfs" ]]; then
+            total=524288000; used=314572800; avail=209715200
+          else
+            total=104857600; used=52428800; avail=52428800
+          fi
+        fi
+        echo "$n $t active $total $used $avail 50.00%"
       done < "$STATE/storage.txt"
     fi
   fi
@@ -476,6 +494,13 @@ run --update --uninstall
 assert_nonzero
 assert_out "nicht kombiniert"
 
+t "A10 zu kurzes Root-Passwort wird abgelehnt"
+reset_state
+run --yes --password kurz123
+assert_nonzero
+assert_out "mindestens 12 Zeichen"
+assert_no_calls "pct create"
+
 # ══════════════════════════ B. Status/Uninstall ohne CT ═════════════════════
 t "B1 --status ohne Container"
 reset_state
@@ -526,7 +551,10 @@ assert_fcontains "$STATE/pushed/setup-inner.sh" 'DC_PORT=${PORT}'
 assert_fcontains "$STATE/pushed/setup-inner.sh" "DC_FRONTEND_DIST=/opt/deutschland-cockpit/frontend/dist"
 assert_fcontains "$STATE/pushed/setup-inner.sh" "systemctl restart deutschland-cockpit"
 assert_fcontains "$STATE/pushed/setup-inner.sh" "timedatectl set-timezone"
+assert_fcontains "$STATE/pushed/setup-inner.sh" "Python >= 3.11 nötig"
 assert_calls 1 "pct exec 200 -- env PORT=8795"
+assert_calls 1 "pct set 200 --onboot 1"
+assert_out "Autostart aktiv (onboot: 1)"
 assert_calls 1 "SOURCE_TARBALL_URL=https://codeload.github.com/HatchetMan111/DeutschlandCockpitServer/tar.gz/refs/heads/main"
 assert_calls 1 "TZ_NAME=Europe/Berlin"
 assert_out "DNS im Container funktioniert"
@@ -540,7 +568,8 @@ assert_out "Version:     v1.0.0 (HatchetMan111/DeutschlandCockpitServer)"
 assert_out "Ressourcen:  1 vCPU, 1024 MB RAM, 8 GB Disk (local-lvm)"
 assert_out "Update:"
 assert_out "Deinstall:"
-assert_out "schreibgeschützte Lese-UI ohne Login"
+assert_out "Die Oberfläche hat kein Login"
+
 
 t "C2 Unit-Datei (deploy/deutschland-cockpit.service)"
 assert_fcontains "$REPO_ROOT/deploy/deutschland-cockpit.service" "User=deutschland"
@@ -686,12 +715,13 @@ assert_exit 0
 assert_out "Kein Container mit Hostname"
 
 # ══════════════════════════ H. Storage-Auswahl ══════════════════════════════
-t "H1 kein Thin-Pool → Fallback local mit Warnung"
+t "H1 kein Thin-Pool → Fallback local mit Hinweis"
 reset_state
 printf 'local dir\n' > "$STATE/storage.txt"
 run --yes
 assert_exit 0
-assert_out "Kein Thin-Pool verfügbar"
+assert_out "Storage automatisch gewählt: local"
+assert_out "Thin-Pool hatte nicht genug Platz/Reserve – daher local"
 assert_calls 1 "--rootfs local:8"
 
 t "H2 expliziter ungültiger Storage bricht ab"
@@ -706,6 +736,42 @@ run --yes
 assert_calls 1 "pveam list"
 assert_calls 1 "pct create 200 local:vztmpl/debian-13-standard_13.2-1_amd64.tar.zst"
 assert_calls 1 "--rootfs local-lvm:8"
+
+t "H4 Thin-Pool ohne Reserve (25 %) → local dir, kein pct create auf Thin"
+reset_state
+# Wie ProxSmartHome: local-lvm 157.5 GiB / 18.6 GiB frei (Reserve 39.4 GiB),
+# local 67.8 GiB / 6.8 GiB frei.
+printf 'local-lvm lvmthin 165195776 145669635 19526140\nlocal dir 71126168 60340196 7127220\n' > "$STATE/storage.txt"
+run --yes --rootfs 4
+assert_exit 0
+assert_out "Storage automatisch gewählt: local (6.8 GB frei)"
+assert_calls 1 "--rootfs local:4"
+assert_no_calls "--rootfs local-lvm"
+
+t "H5 nirgends genug Platz → Abbruch vor pct create"
+reset_state
+printf 'local-lvm lvmthin 165195776 155000000 10195776\nlocal dir 71126168 65000000 6126168\n' > "$STATE/storage.txt"
+run --yes
+assert_nonzero
+assert_out "Kein Storage hat genug freien Platz für 8 GB"
+assert_no_calls "pct create"
+
+t "H6 expliziter Storage mit zu wenig Platz → Abbruch"
+reset_state
+printf 'local dir 71126168 70000000 1126168\n' > "$STATE/storage.txt"
+run --yes --storage local
+assert_nonzero
+assert_out "hat nur 1.1 GB frei"
+assert_no_calls "pct create"
+
+t "H7 expliziter Thin-Pool unter Reserve → Warnung, aber Installation"
+reset_state
+printf 'local-lvm lvmthin 165195776 145669635 19526140\nlocal dir 71126168 60340196 7127220\n' > "$STATE/storage.txt"
+run --yes --storage local-lvm --rootfs 4
+assert_exit 0
+assert_out "unterschreitet nach der Disk die Reserve"
+assert_out "Storage (explizit): local-lvm (18.6 GB frei)"
+assert_calls 1 "--rootfs local-lvm:4"
 
 # ══════════════════════════ I. Fehlerkette ══════════════════════════════════
 t "I1 Healthcheck schlägt fehl → vollständige Fehlerkette"

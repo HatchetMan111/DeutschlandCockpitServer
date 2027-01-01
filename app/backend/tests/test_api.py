@@ -132,7 +132,9 @@ def test_health_and_security_headers(client):
     assert body["sources"]["catalog_total"] == 51
     assert "default-src 'self'" in response.headers["content-security-policy"]
     assert response.headers["x-content-type-options"] == "nosniff"
-    assert client.get("/api/health").json()["version"] == body["version"]
+    api_health = client.get("/api/health")
+    assert api_health.json()["version"] == body["version"]
+    assert api_health.headers["cache-control"] == "no-store"
 
 
 def test_overview(client):
@@ -193,6 +195,9 @@ def test_items_and_detail(client):
     assert client.get("/api/items", params={"severity": "severe"}).json()["total"] == 1
     assert client.get("/api/items", params={"q": "celle"}).json()["total"] == 1
     assert client.get("/api/items", params={"severity": "kaputt"}).status_code == 400
+    assert client.get("/api/items", params={"sort": "kaputt"}).status_code == 422
+    assert client.get("/api/items", params={"q": "%"}).json()["total"] == 0
+    assert client.get("/api/items", params={"q": "_"}).json()["total"] == 0
     assert client.get("/api/items", params={"source": "dwd", "sort": "recent", "limit": 1}).json()["total"] == 1
 
 
@@ -242,10 +247,51 @@ def test_refresh_endpoint_and_cooldown(client):
 def test_spa_fallback_and_api_404(client):
     root = client.get("/")
     assert root.status_code == 200
+    assert root.headers["cache-control"] == "no-cache"
     assert "Deutschland Cockpit" in root.text
     deep = client.get("/karte")
     assert deep.status_code == 200
     assert "Deutschland Cockpit" in deep.text
     missing_api = client.get("/api/unbekannt")
     assert missing_api.status_code == 404
-    assert client.get("/assets/nicht-da.js").status_code == 200  # SPA-Fallback
+    # Fehlende Bundles werden nicht als HTML-SPA-Fallback ausgeliefert.
+    assert client.get("/assets/nicht-da.js").status_code == 404
+    assert client.get("/icons/fehlt.png").status_code == 404
+
+
+def test_pwa_static_assets_and_cache_headers(settings):
+    dist = settings.frontend_dist
+    (dist / "assets").mkdir(parents=True, exist_ok=True)
+    (dist / "icons").mkdir(parents=True, exist_ok=True)
+    (dist / "index.html").write_text("<!doctype html><title>Deutschland Cockpit</title>", encoding="utf-8")
+    (dist / "manifest.webmanifest").write_text("{}", encoding="utf-8")
+    (dist / "sw.js").write_text("// service worker", encoding="utf-8")
+    (dist / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+    (dist / "icons" / "icon-192.png").write_bytes(b"png")
+    (dist / "assets" / "index-abc.js").write_text("console.log(1)", encoding="utf-8")
+    (dist / "assets" / "index-def.css").write_text("body{}", encoding="utf-8")
+
+    with TestClient(create_app(settings)) as client:
+        manifest = client.get("/manifest.webmanifest")
+        assert manifest.status_code == 200
+        assert manifest.headers["content-type"].startswith("application/manifest+json")
+        assert manifest.headers["cache-control"] == "no-cache"
+
+        sw = client.get("/sw.js")
+        assert sw.status_code == 200
+        assert "javascript" in sw.headers["content-type"]
+        assert "no-store" in sw.headers["cache-control"]
+        assert sw.headers["service-worker-allowed"] == "/"
+
+        asset = client.get("/assets/index-abc.js")
+        assert asset.status_code == 200
+        assert asset.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert "javascript" in asset.headers["content-type"]
+        css = client.get("/assets/index-def.css")
+        assert css.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert "text/css" in css.headers["content-type"]
+
+        icon = client.get("/icons/icon-192.png")
+        assert icon.status_code == 200
+        assert icon.headers["cache-control"] == "public, max-age=604800"
+        assert client.get("/favicon.svg").headers["content-type"].startswith("image/svg+xml")

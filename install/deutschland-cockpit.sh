@@ -28,7 +28,7 @@
 set -Eeuo pipefail
 
 # ── Defaults / Metadaten ────────────────────────────────────────────────────
-INSTALLER_VERSION="1.0.0"
+INSTALLER_VERSION="1.1.0"
 APP_NAME="Deutschland Cockpit"
 APP_SLUG="deutschland-cockpit"
 SERVICE_NAME="deutschland-cockpit"
@@ -165,15 +165,15 @@ Aktion (ohne Angabe = Installation):
 Container:
   --id ID              Container-ID (Default: nächste freie ID ab pvesh nextid)
   --hostname NAME      Container-Hostname (Default: ${CT_HOSTNAME})
-  --storage NAME       Storage fürs rootfs (Default: automatisch, Thin-Pool bevorzugt)
-  --rootfs GB          Disk-Größe in GB (Default: ${CT_ROOTFS})
+  --storage NAME       Storage fürs rootfs (Default: automatisch mit Reserveprüfung)
+  --rootfs GB          Disk-Größe in GB (Default: ${CT_ROOTFS}, min. 4)
   --cores N            vCPUs (Default: ${CT_CORES})
   --memory MB          RAM in MB (Default: ${CT_MEMORY})
   --swap MB            Swap in MB (Default: ${CT_SWAP})
   --bridge BR          Netzwerk-Bridge (Default: ${CT_BRIDGE})
   --ip CIDR            Statt DHCP, z. B. 192.168.1.50/24 (+ --gateway 192.168.1.1)
   --gateway GW         Gateway für statische IP
-  --password PW        Root-Passwort des CTs (Default: automatisch generiert)
+  --password PW        Root-Passwort des CTs (mind. 12 Zeichen; Default: automatisch generiert)
   --sshkey PFAD|URL    Public-Key-Datei oder URL – SSH-Login als root im CT
   --privileged         Privileged Container (nicht empfohlen)
   --unprivileged       Unprivileged Container (Default)
@@ -291,6 +291,9 @@ validate_args() {
   fi
   if [[ -n "$TZ_NAME" ]] && ! [[ "$TZ_NAME" =~ ^[A-Za-z0-9_+./-]+$ ]]; then
     die "Ungültige Zeitzone '${TZ_NAME}'."
+  fi
+  if [[ -n "$CT_PASSWORD" && ${#CT_PASSWORD} -lt 12 ]]; then
+    die "Root-Passwort muss mindestens 12 Zeichen lang sein."
   fi
 }
 
@@ -497,45 +500,99 @@ resolve_sshkey() {
   ok "SSH-Public-Key wird in den Container installiert (ssh-key-Login als root)"
 }
 
-# ── Storage: Thin-Pools zuerst, Host-Root vermeiden ─────────────────────────
+# ── Storage: Thin-Pools nur mit Reserve, sonst dir/lvm mit genug Platz ──────
 select_storage() {
   CURRENT_STAGE="Storage-Auswahl"
-  local listing="" names="" name="" type=""
+  local listing="" names=""
   listing=$(pvesm status --content rootdir 2>/dev/null || true)
   if [[ -z "$listing" ]]; then
     die "pvesm status --content rootdir lieferte keine Storage-Liste. Läuft das Script auf einem Proxmox-Host?"
   fi
   names=$(awk 'NR>1 {print $1}' <<< "$listing")
 
+  # pvesm status: Name Type Status Total Used Available % – PVE 9 druckt KiB
+  # (Header enthält "KiB"), ältere Versionen Bytes – der Header verrät die Einheit.
+  local -a rows=()
+  mapfile -t rows < <(LC_ALL=C awk '
+    NR==1 { kib = ($0 ~ /KiB/) ? 1 : 0; next }
+    NF >= 6 {
+      div = kib ? 1048576 : 1073741824
+      printf "%s %s %.1f %.1f\n", $1, $2, $4 / div, $6 / div
+    }' <<< "$listing")
+
+  local row rname rtype total_gb avail_gb reserve_gb fits
   if [[ -n "$CT_STORAGE" ]]; then
     if [[ $'\n'"$names"$'\n' != *$'\n'"$CT_STORAGE"$'\n'* ]]; then
       die "Storage '${CT_STORAGE}' existiert nicht oder unterstützt kein rootdir (pvesm status --content rootdir).
   Verfügbar: $(tr '\n' ' ' <<< "$names")"
     fi
-    ok "Storage (explizit): ${CT_STORAGE}"
+    avail_gb=""
+    for row in "${rows[@]}"; do
+      read -r rname rtype total_gb avail_gb <<< "$row"
+      if [[ "$rname" == "$CT_STORAGE" ]]; then break; fi
+      avail_gb=""
+    done
+    if [[ -z "$avail_gb" ]]; then
+      warn "Storage '${CT_STORAGE}' explizit vorgegeben – freien Platz bitte selbst prüfen."
+      ok "Storage (explizit): ${CT_STORAGE}"
+      return 0
+    fi
+    fits=$(LC_ALL=C awk -v a="$avail_gb" -v d="$CT_ROOTFS" \
+      'BEGIN { a += 0; d += 0; print (a >= d) ? "1" : "0" }')
+    if [[ "$fits" != "1" ]]; then
+      die "Storage '${CT_STORAGE}' hat nur ${avail_gb} GB frei – für ${CT_ROOTFS} GB Disk zu wenig.
+  pvesm status prüfen, aufräumen oder kleineres --rootfs wählen."
+    fi
+    case "$rtype" in
+      lvmthin|zfspool|btrfs)
+        reserve_gb=$(LC_ALL=C awk -v t="$total_gb" 'BEGIN { r = t + 0; r = r * 0.25; if (r < 5) r = 5; printf "%.1f", r }')
+        fits=$(LC_ALL=C awk -v a="$avail_gb" -v d="$CT_ROOTFS" -v r="$reserve_gb" \
+          'BEGIN { a += 0; d += 0; r += 0; print (a - d >= r) ? "1" : "0" }')
+        if [[ "$fits" != "1" ]]; then
+          warn "Storage '${CT_STORAGE}' (Thin-Pool) unterschreitet nach der Disk die Reserve (${reserve_gb} GB bzw. 25 %) – explizit vorgegeben, Installation läuft weiter."
+        fi
+        ;;
+    esac
+    ok "Storage (explizit): ${CT_STORAGE} (${avail_gb} GB frei)"
     return 0
   fi
 
-  local -a thin=() other=()
-  while read -r name type; do
-    [[ -n "$name" ]] || continue
-    case "$type" in
-      lvmthin|zfspool|btrfs) thin+=("$name") ;;
-      dir|lvm)               other+=("$name") ;;
+  local thin_pick="" thin_pick_avail="" other_pick="" other_pick_avail=""
+  for row in "${rows[@]}"; do
+    read -r rname rtype total_gb avail_gb <<< "$row"
+    case "$rtype" in
+      lvmthin|zfspool|btrfs)
+        # Thin-Pool nur wählen, wenn nach der Disk mind. 25 % (min. 5 GB) frei bleiben.
+        reserve_gb=$(LC_ALL=C awk -v t="$total_gb" 'BEGIN { r = t + 0; r = r * 0.25; if (r < 5) r = 5; printf "%.1f", r }')
+        fits=$(LC_ALL=C awk -v a="$avail_gb" -v d="$CT_ROOTFS" -v r="$reserve_gb" \
+          'BEGIN { a += 0; d += 0; r += 0; print (a - d >= r) ? "1" : "0" }')
+        if [[ "$fits" == "1" && -z "$thin_pick" ]]; then
+          thin_pick="$rname"
+          thin_pick_avail="$avail_gb"
+        fi
+        ;;
+      dir|lvm)
+        # Andere Storages brauchen mindestens die Disk-Größe frei.
+        fits=$(LC_ALL=C awk -v a="$avail_gb" -v d="$CT_ROOTFS" \
+          'BEGIN { a += 0; d += 0; print (a >= d) ? "1" : "0" }')
+        if [[ "$fits" == "1" && -z "$other_pick" ]]; then
+          other_pick="$rname"
+          other_pick_avail="$avail_gb"
+        fi
+        ;;
     esac
-  done < <(awk 'NR>1 {print $1, $2}' <<< "$listing")
+  done
 
-  if (( ${#thin[@]} > 0 )); then
-    CT_STORAGE="${thin[0]}"
-    info "Storage automatisch gewählt: ${CT_STORAGE} (Thin-Pool)"
-  elif (( ${#other[@]} > 0 )); then
-    for name in "${other[@]}"; do
-      if [[ "$name" == "local-lvm" ]]; then CT_STORAGE="$name"; break; fi
-    done
-    if [[ -z "$CT_STORAGE" ]]; then CT_STORAGE="${other[0]}"; fi
-    warn "Kein Thin-Pool verfügbar – nutze '${CT_STORAGE}'. Prüfe den freien Platz!"
+  if [[ -n "$thin_pick" ]]; then
+    CT_STORAGE="$thin_pick"
+    info "Storage automatisch gewählt: ${CT_STORAGE} (Thin-Pool, ${thin_pick_avail} GB frei)"
+  elif [[ -n "$other_pick" ]]; then
+    CT_STORAGE="$other_pick"
+    info "Storage automatisch gewählt: ${CT_STORAGE} (${other_pick_avail} GB frei)"
+    info "Hinweis: Thin-Pool hatte nicht genug Platz/Reserve – daher ${CT_STORAGE}."
   else
-    die "Kein Storage mit rootdir-Unterstützung gefunden (pvesm status --content rootdir)."
+    die "Kein Storage hat genug freien Platz für ${CT_ROOTFS} GB (Thin-Pool zusätzlich mit 25 %/min. 5 GB Reserve).
+  pvesm status prüfen, aufräumen, kleineres --rootfs wählen oder --storage explizit setzen."
   fi
 }
 
@@ -625,6 +682,30 @@ ask_text() {
   printf -v "$__var" '%s' "${answer:-$default}"
 }
 
+ask_password() { # <prompt> <zielvariable>
+  local prompt="$1" __var="$2" p1="" p2=""
+  if (( NON_INTERACTIVE > 0 )); then return 0; fi
+  while true; do
+    read -rsp "${prompt} (leer = automatisch generieren): " p1 || p1=""
+    echo
+    if [[ -z "$p1" ]]; then
+      printf -v "$__var" ''
+      return 0
+    fi
+    if (( ${#p1} < 12 )); then
+      warn "Mindestens 12 Zeichen."
+      continue
+    fi
+    read -rsp "Passwort wiederholen: " p2 || p2=""
+    echo
+    if [[ "$p1" == "$p2" ]]; then
+      printf -v "$__var" '%s' "$p1"
+      return 0
+    fi
+    warn "Passwörter stimmen nicht überein."
+  done
+}
+
 ask_positive_int() {
   local prompt="$1" default="$2" __var="$3" min="$4" max="$5" answer=""
   while true; do
@@ -682,8 +763,9 @@ prompt_install_options() {
     ask_text "Gateway" "${CT_GATEWAY:-}" CT_GATEWAY
   fi
 
-  ask_text "Root-Passwort für den Container (leer = generieren)" "" input
-  if [[ -n "$input" ]]; then CT_PASSWORD="$input"; fi
+  if [[ -z "$CT_PASSWORD" ]]; then
+    ask_password "Root-Passwort für den Container" CT_PASSWORD
+  fi
   validate_args
 }
 
@@ -725,6 +807,10 @@ create_container() {
     die "pct create ${CT_ID} fehlgeschlagen."
   fi
   ok "Container ${CT_ID} erstellt und gestartet"
+  # PVE 9 setzt onboot nicht zuverlässig aus --onboot → explizit nachsetzen.
+  if ! pct set "$CT_ID" --onboot 1 >/dev/null 2>&1; then
+    warn "onboot konnte nicht explizit gesetzt werden – bitte pct config ${CT_ID} prüfen."
+  fi
 }
 
 # ── In-Container-Setup-Script (idempotent) ─────────────────────────────────
@@ -768,8 +854,8 @@ else
   ln -sf "/usr/share/zoneinfo/${TZ_NAME}" /etc/localtime 2>/dev/null || true
 fi
 
-echo ">>> Python-Version prüfen (>= 3.10 erforderlich) ..."
-python3 -c 'import sys; assert sys.version_info >= (3, 10), "Python >= 3.10 nötig"' || die "Python zu alt."
+echo ">>> Python-Version prüfen (>= 3.11 erforderlich) ..."
+python3 -c 'import sys; assert sys.version_info >= (3, 11), "Python >= 3.11 nötig"' || die "Python zu alt."
 echo "    Python $(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 
 echo ">>> DNS festschreiben (DHCP-DNS ggf. unzuverlässig) ..."
@@ -932,6 +1018,16 @@ ${diag}
   Debug: pct exec ${ct_id} -- tail -n 50 /var/log/deutschland-cockpit-setup.log"
   fi
 
+  local onboot=""
+  onboot=$(pct config "$ct_id" 2>/dev/null | awk -F': ' '/^onboot:/ {print $2; exit}' || true)
+  if [[ "$onboot" == "1" ]]; then
+    ok "Autostart aktiv (onboot: 1)"
+  elif [[ -n "$onboot" ]]; then
+    warn "Autostart steht auf onboot: ${onboot} – bei Bedarf: pct set ${ct_id} --onboot 1"
+  else
+    warn "Autostart (onboot) nicht in pct config sichtbar – bei Bedarf: pct set ${ct_id} --onboot 1"
+  fi
+
   tries=0
   while true; do
     code=$(pct exec "$ct_id" -- curl -sL -o /dev/null --max-time 3 -w '%{http_code}' \
@@ -1001,7 +1097,7 @@ print_summary() {
   echo "  2. Die zehn Live-Quellen füllen sich beim ersten Start automatisch (ca. 10–30 s)"
   echo "  3. Datenkatalog, Karte, Meldungsstrom und Quellenstatus entdecken"
   echo ""
-  echo -e "  ${CY}Hinweis:${CL} Die Oberfläche ist eine schreibgeschützte Lese-UI ohne Login."
+  echo -e "  ${CY}Hinweis:${CL} Die Oberfläche hat kein Login; API-Keys werden maskiert gespeichert (DB 0600)."
   echo "  Nur im vertrauenswürdigen LAN betreiben oder per Reverse Proxy absichern."
   echo ""
   echo -e "  ${CY}Nützliche Befehle (exakt kopierbar):${CL}"

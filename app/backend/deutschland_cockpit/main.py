@@ -9,7 +9,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -45,10 +45,42 @@ CSP = (
     "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; "
     "connect-src 'self'; "
     "font-src 'self' data:; "
+    "worker-src 'self'; "
+    "manifest-src 'self'; "
     "object-src 'none'; "
     "base-uri 'self'; "
     "frame-ancestors 'self'"
 )
+
+_STATIC_MEDIA_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".webmanifest": "application/manifest+json",
+    ".html": "text/html; charset=utf-8",
+}
+
+
+def _static_response(path: Path, full_path: str) -> FileResponse:
+    """Liefert statische Dateien mit passenden Cache-Headern und MIME-Typen."""
+    suffix = path.suffix.lower()
+    media_type = _STATIC_MEDIA_TYPES.get(suffix)
+    if full_path == "sw.js":
+        headers = {
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Service-Worker-Allowed": "/",
+        }
+        media_type = _STATIC_MEDIA_TYPES[".js"]
+    elif full_path == "manifest.webmanifest":
+        headers = {"Cache-Control": "no-cache"}
+    elif full_path.startswith("assets/"):
+        # Vite-Dateien sind content-gehasht und können dauerhaft gecacht werden.
+        headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+    elif full_path.startswith("icons/") or full_path == "favicon.svg":
+        headers = {"Cache-Control": "public, max-age=604800"}
+    else:
+        headers = {"Cache-Control": "no-cache"}
+    return FileResponse(path, media_type=media_type, headers=headers)
 
 
 class ApiKeyPayload(BaseModel):
@@ -232,18 +264,20 @@ def create_app(
         # Schreibende Anfragen nur aus der gleichen Origin (kein CSRF von Fremdseiten).
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
-            if origin:
-                host = request.headers.get("host", "")
-                allowed = {f"http://{host}", f"https://{host}"}
-                if origin not in allowed:
-                    return JSONResponse(
-                        status_code=403,
-                        content={"detail": "Cross-Origin-Anfrage blockiert."},
-                        headers={
-                            "X-Content-Type-Options": "nosniff",
-                            "Content-Security-Policy": CSP,
-                        },
-                    )
+            host = request.headers.get("host", "")
+            allowed = {f"http://{host}", f"https://{host}"}
+            fetch_site = request.headers.get("sec-fetch-site", "").lower()
+            if fetch_site == "cross-site" or (origin and origin not in allowed):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Cross-Origin-Anfrage blockiert."},
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-Content-Type-Options": "nosniff",
+                        "Content-Security-Policy": CSP,
+                        "Referrer-Policy": "strict-origin-when-cross-origin",
+                    },
+                )
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         # strict-origin-when-cross-origin sendet bei OSM-Tiles den Origin-Referer;
@@ -252,6 +286,9 @@ def create_app(
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
         response.headers.setdefault("Content-Security-Policy", CSP)
+        if request.url.path.startswith("/api/"):
+            # Live-Daten und Key-Status nie im Browser-HTTP-Cache halten.
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     # ── Health ───────────────────────────────────────────────────────────────
@@ -317,9 +354,9 @@ def create_app(
     @app.get("/api/catalog")
     def api_catalog(
         request: Request,
-        kind: str | None = Query(default=None),
-        category: str | None = Query(default=None),
-        q: str | None = Query(default=None),
+        kind: str | None = Query(default=None, max_length=50),
+        category: str | None = Query(default=None, max_length=50),
+        q: str | None = Query(default=None, max_length=200),
     ) -> dict[str, Any]:
         now = datetime.now(timezone.utc)
         statuses = db.get_all_statuses()
@@ -479,21 +516,19 @@ def create_app(
     # ── Items ────────────────────────────────────────────────────────────────
     @app.get("/api/items")
     def api_items(
-        source: str | None = Query(default=None),
-        category: str | None = Query(default=None),
-        state: str | None = Query(default=None),
-        severity: str | None = Query(default=None),
-        kind: str | None = Query(default=None),
-        q: str | None = Query(default=None),
+        source: str | None = Query(default=None, max_length=100),
+        category: str | None = Query(default=None, max_length=100),
+        state: str | None = Query(default=None, max_length=100),
+        severity: str | None = Query(default=None, max_length=50),
+        kind: str | None = Query(default=None, max_length=100),
+        q: str | None = Query(default=None, max_length=200),
         include_routine: bool = Query(default=False),
         limit: int = Query(default=100, ge=1, le=500),
         offset: int = Query(default=0, ge=0),
-        sort: str = Query(default="severity"),
+        sort: Literal["severity", "recent"] = Query(default="severity"),
     ) -> dict[str, Any]:
         if severity and severity not in SEVERITY_RANK:
             raise HTTPException(status_code=400, detail=f"Ungültiger Schweregrad '{severity}'")
-        if sort not in {"severity", "recent"}:
-            sort = "severity"
         result = db.list_items(
             source=source,
             category=category,
@@ -525,7 +560,9 @@ def create_app(
     # ── Map ──────────────────────────────────────────────────────────────────
     @app.get("/api/map")
     def api_map(
-        sources: str | None = Query(default=None, description="Kommagetrennte Quellen-IDs"),
+        sources: str | None = Query(
+            default=None, max_length=500, description="Kommagetrennte Quellen-IDs"
+        ),
         limit: int = Query(default=6000, ge=1, le=10000),
     ) -> dict[str, Any]:
         source_ids: list[str] | None = None
@@ -614,10 +651,15 @@ def create_app(
                 except ValueError:
                     raise HTTPException(status_code=404, detail="Nicht gefunden")
                 if candidate.is_file():
-                    return FileResponse(candidate)
+                    return _static_response(candidate, full_path)
+                # Fehlende Bundles/Icons nicht als index.html ausliefern (MIME-/Cache-Chaos).
+                if full_path.startswith("assets/") or Path(full_path).suffix:
+                    raise HTTPException(status_code=404, detail="Datei nicht gefunden")
             index = dist / "index.html"
             if index.is_file():
-                return FileResponse(index)
+                return FileResponse(
+                    index, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"}
+                )
         return JSONResponse(
             {
                 "name": "Deutschland Cockpit",
